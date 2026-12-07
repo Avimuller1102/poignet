@@ -166,7 +166,8 @@ final class Hub: ObservableObject {
         return Hello(token: apnsToken.isEmpty ? nil : apnsToken, env: env, model: Self.modelIdentifier, os: dev.systemVersion,
                      bat: dev.batteryLevel >= 0 ? Int(dev.batteryLevel * 100) : -1,
                      ver: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-                     calH: SharedStorage.defaults.string(forKey: "calH"), ctH: SharedStorage.defaults.string(forKey: "ctH"))
+                     calH: SharedStorage.defaults.string(forKey: "calH"), ctH: SharedStorage.defaults.string(forKey: "ctH"),
+                     bid: Bundle.main.bundleIdentifier)
     }
 
     static var modelIdentifier: String {
@@ -312,7 +313,10 @@ final class Hub: ObservableObject {
         case .ring(let r):
             phoneRinging = r.on
         case .cam(let c):
-            camera = c
+            // Garder la dernière image pendant « photo prise » / erreurs, pour éviter un écran vide.
+            var s = c
+            if s.frame == nil, s.state != "closed" { s.frame = camera?.frame }
+            camera = s
         default:
             break
         }
@@ -382,6 +386,13 @@ final class Hub: ObservableObject {
         send(.callcmd(CallCmd(cmd: cmd, cid: call?.cid, num: number ?? call?.num, text: text)))
         if cmd == "accept" || cmd == "reject" || cmd == "end" { stopRinging() }
         if cmd == "reject" || cmd == "end" { call = nil }
+    }
+
+    /// Renvoie l'identité de la montre (ex. nouveau jeton push obtenu après la connexion).
+    func sendHello() {
+        guard let link else { return }
+        var h = hello(); h.since = link.highestReceived
+        send(.hello(h))
     }
 
     func dial(_ number: String) { send(.callcmd(CallCmd(cmd: "dial", num: number))) }

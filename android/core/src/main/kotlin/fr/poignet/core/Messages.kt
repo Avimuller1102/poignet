@@ -172,6 +172,8 @@ data class Hello(
     /** Empreintes des données déjà en cache (évite les renvois). */
     val calH: String = "",
     val ctH: String = "",
+    /** Identifiant (bundle ID) de l'app montre : sujet APNs, évite une saisie manuelle sur le téléphone. */
+    val bid: String = "",
 ) : Msg()
 
 @Serializable @SerialName("ack")

@@ -43,3 +43,18 @@ sans montre, d'un test automatisé.
 La compilation de l'app montre exige Xcode. Le fichier `.github/workflows/build.yml` la réalise
 gratuitement sur un Mac de GitHub Actions dès que le projet est poussé sur GitHub (variantes compte payant
 et gratuit, sans signature), en plus des tests Kotlin et Swift et de la construction de l'APK.
+
+## Deuxième passe
+
+| # | Problème | Correction |
+|---|---|---|
+| 25 | Le Bundle ID de l'app montre devait être recopié à la main côté Android ; une faute bloquait tous les push | La montre l'annonce elle-même (`hello.bid`) ; la saisie manuelle n'est plus qu'un repli |
+| 26 | Jeton push obtenu après la connexion : le téléphone ne le recevait qu'à la connexion suivante | La montre renvoie son identité dès qu'elle obtient un jeton |
+| 27 | Requêtes HTTP vers une adresse IP brute pas couvertes de façon fiable par l'exception ATS « réseau local » | Exception ATS générale (contenu déjà chiffré de bout en bout) |
+| 28 | Variante compte gratuit : capacité HealthKit pas garantie pour une équipe personnelle, risque d'échec de signature | Retirée de la variante gratuite (la santé est alors indisponible, sans plantage) |
+| 29 | Télécommande photo : écran vide pendant « photo prise » | La dernière image reste affichée |
+
+Vérifications faites dans cette passe :
+- La bibliothèque QR de la montre (`swift-qrcode-generator` 2.0.2) existe bien dans cette version. Elle a été compilée et exécutée sous Linux avec le code exact de l'écran de jumelage : QR de version 5 (37 × 37 modules), lisible sur l'écran de la montre.
+- Les fichiers XcodeGen (`project.yml`, `project-free.yml`) sont analysés comme YAML valide, avec les capacités attendues.
+- Toutes les sources de l'app montre passent l'analyse syntaxique Swift.

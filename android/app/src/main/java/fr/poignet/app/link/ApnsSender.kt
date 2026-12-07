@@ -31,7 +31,8 @@ class ApnsSender(private val store: Store) {
     fun config(): ApnsConfig? {
         val a = store.apns.value
         val p8 = store.apnsP8 ?: return null
-        return ApnsConfig(a.teamId.trim(), a.keyId.trim(), a.bundleId.trim(), p8, store.watch.value.apnsEnv.let { env -> if (env.isBlank()) a.sandbox else env != "prod" })
+        val bundle = store.watch.value.bundleId.ifBlank { a.bundleId }.trim()
+        return ApnsConfig(a.teamId.trim(), a.keyId.trim(), bundle, p8, store.watch.value.apnsEnv.let { env -> if (env.isBlank()) a.sandbox else env != "prod" })
             .takeIf { it.valid }
     }
 

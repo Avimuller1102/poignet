@@ -346,7 +346,7 @@ fun ApnsConfigCard() {
         Button(onClick = { pick.launch(arrayOf("*/*")) }) { Text(if (hasP8) "Remplacer la clé .p8" else "Importer la clé APNs (.p8)") }
         OutlinedTextField(team, { team = it.uppercase().take(10) }, label = { Text("Team ID (10 caractères)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(key, { key = it.uppercase().take(10) }, label = { Text("Key ID (10 caractères)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(bundle, { bundle = it.trim() }, label = { Text("Identifiant de l'app montre") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(bundle, { bundle = it.trim() }, label = { Text("Identifiant de l'app montre (automatique, annoncé par la montre)") }, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { store.updateApns { it.copy(teamId = team, keyId = key, bundleId = bundle) }; msg = "Enregistré." }) { Text("Enregistrer") }
             TextButton(onClick = { LinkService.testNotification(ctx); msg = "Notification de test envoyée (voir Diagnostic)." }) { Text("Tester") }

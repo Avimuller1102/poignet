@@ -55,8 +55,10 @@ targets:
         NSBluetoothAlwaysUsageDescription: "Poignet se connecte en Bluetooth à votre téléphone Android pour recevoir notifications et appels."
         NSHealthShareUsageDescription: "Poignet lit vos pas, fréquence cardiaque, calories, distance, sommeil et entraînements pour les copier dans Health Connect sur votre téléphone, uniquement si vous l'activez."
         NSLocalNetworkUsageDescription: "Poignet joint votre téléphone sur le réseau Wi-Fi local ou son point d'accès."
+        # Le téléphone est joint par son adresse IP locale en HTTP. Le contenu est chiffré de bout en bout
+        # (AES-GCM), TLS n'apporterait rien ; une IP brute n'est pas couverte de façon fiable par NSAllowsLocalNetworking.
         NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:
       base:

@@ -87,6 +87,8 @@ data class WatchInfo(
     val appVersion: String = "",
     val apnsToken: String = "",
     val apnsEnv: String = "dev",
+    /** Bundle ID annoncé par l'app montre (prioritaire sur la saisie manuelle). */
+    val bundleId: String = "",
     val battery: Int = -1,
     val charging: Boolean = false,
     val lastSeen: Long = 0,

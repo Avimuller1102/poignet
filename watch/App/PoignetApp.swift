@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCent
             Hub.shared.apnsToken = hex
             SharedStorage.defaults.set(hex, forKey: "apnsToken")
             Hub.shared.note("Jeton push obtenu")
+            Hub.shared.sendHello() // le téléphone doit connaître le nouveau jeton sans attendre la prochaine connexion
         }
     }
 

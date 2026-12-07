@@ -80,8 +80,9 @@ public struct Hello: Codable, Equatable {
     public var since: UInt64?
     public var calH: String?
     public var ctH: String?
-    public init(token: String? = nil, env: String? = nil, model: String? = nil, os: String? = nil, bat: Int? = nil, ver: String? = nil, since: UInt64? = nil, calH: String? = nil, ctH: String? = nil) {
-        self.token = token; self.env = env; self.model = model; self.os = os; self.bat = bat; self.ver = ver; self.since = since; self.calH = calH; self.ctH = ctH
+    public var bid: String?
+    public init(token: String? = nil, env: String? = nil, model: String? = nil, os: String? = nil, bat: Int? = nil, ver: String? = nil, since: UInt64? = nil, calH: String? = nil, ctH: String? = nil, bid: String? = nil) {
+        self.token = token; self.env = env; self.model = model; self.os = os; self.bat = bat; self.ver = ver; self.since = since; self.calH = calH; self.ctH = ctH; self.bid = bid
     }
 }
 

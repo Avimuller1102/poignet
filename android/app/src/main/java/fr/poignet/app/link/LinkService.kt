@@ -360,6 +360,7 @@ class LinkService : LifecycleService() {
             it.copy(
                 model = h.model.ifBlank { it.model }, os = h.os.ifBlank { it.os }, appVersion = h.ver,
                 apnsToken = h.token ?: it.apnsToken, apnsEnv = h.env, battery = if (h.bat >= 0) h.bat else it.battery,
+                bundleId = h.bid.ifBlank { it.bundleId },
             )
         }
         if (via == Transport.BLE) bleSentUpTo.set(h.since)
