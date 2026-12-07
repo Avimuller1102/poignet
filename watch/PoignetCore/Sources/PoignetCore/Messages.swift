@@ -6,7 +6,7 @@ public let protocolVersion = 1
 
 // MARK: Téléphone -> montre
 
-public struct Welcome: Codable, Equatable { public var v: Int?; public var phone: String?; public var ver: String?; public var lan: [String]?; public var ack: UInt64? }
+public struct Welcome: Codable, Equatable { public var v: Int?; public var phone: String?; public var ver: String?; public var lan: [String]?; public var ack: UInt64?; public init(v: Int? = nil, phone: String? = nil, ver: String? = nil, lan: [String]? = nil, ack: UInt64? = nil) { self.v = v; self.phone = phone; self.ver = ver; self.lan = lan; self.ack = ack } }
 
 public struct NotifAction: Codable, Equatable, Hashable {
     public var i: Int
@@ -34,9 +34,9 @@ public struct Notif: Codable, Equatable, Identifiable {
     }
 }
 
-public struct Remove: Codable, Equatable { public var id: String }
-public struct SyncIds: Codable, Equatable { public var ids: [String] }
-public struct PhoneStatus: Codable, Equatable { public var bat: Int; public var chg: Bool; public var ringer: String?; public var dnd: Bool? }
+public struct Remove: Codable, Equatable { public var id: String; public init(id: String) { self.id = id } }
+public struct SyncIds: Codable, Equatable { public var ids: [String]; public init(ids: [String]) { self.ids = ids } }
+public struct PhoneStatus: Codable, Equatable { public var bat: Int; public var chg: Bool; public var ringer: String?; public var dnd: Bool?; public init(bat: Int, chg: Bool, ringer: String? = nil, dnd: Bool? = nil) { self.bat = bat; self.chg = chg; self.ringer = ringer; self.dnd = dnd } }
 
 public struct CallEvent: Codable, Equatable {
     public var cid: String
@@ -47,25 +47,31 @@ public struct CallEvent: Codable, Equatable {
     public var photo: String?
     public var since: Int64?
     public var canAnswer: Bool?
+    public init(cid: String, state: String, src: String? = nil, name: String? = nil, num: String? = nil, photo: String? = nil, since: Int64? = nil, canAnswer: Bool? = nil) {
+        self.cid = cid; self.state = state; self.src = src; self.name = name; self.num = num; self.photo = photo; self.since = since; self.canAnswer = canAnswer
+    }
 }
 
-public struct CallLogItem: Codable, Equatable, Hashable { public var name: String?; public var num: String; public var type: String; public var time: Int64; public var dur: Int64? }
-public struct CallLog: Codable, Equatable { public var items: [CallLogItem] }
-public struct Contact: Codable, Equatable, Hashable { public var n: String; public var p: [String]; public var fav: Bool? }
-public struct Contacts: Codable, Equatable { public var part: Int; public var of: Int; public var h: String; public var items: [Contact] }
+public struct CallLogItem: Codable, Equatable, Hashable { public var name: String?; public var num: String; public var type: String; public var time: Int64; public var dur: Int64?; public init(name: String? = nil, num: String, type: String, time: Int64, dur: Int64? = nil) { self.name = name; self.num = num; self.type = type; self.time = time; self.dur = dur } }
+public struct CallLog: Codable, Equatable { public var items: [CallLogItem]; public init(items: [CallLogItem]) { self.items = items } }
+public struct Contact: Codable, Equatable, Hashable { public var n: String; public var p: [String]; public var fav: Bool?; public init(n: String, p: [String], fav: Bool? = nil) { self.n = n; self.p = p; self.fav = fav } }
+public struct Contacts: Codable, Equatable { public var part: Int; public var of: Int; public var h: String; public var items: [Contact]; public init(part: Int, of: Int, h: String, items: [Contact]) { self.part = part; self.of = of; self.h = h; self.items = items } }
 
 public struct CalEvent: Codable, Equatable, Hashable {
     public var k: String; public var title: String; public var s: Int64; public var e: Int64
     public var ad: Bool?; public var loc: String?; public var cal: String?; public var col: Int?; public var rm: [Int]?
+    public init(k: String, title: String, s: Int64, e: Int64, ad: Bool? = nil, loc: String? = nil, cal: String? = nil, col: Int? = nil, rm: [Int]? = nil) {
+        self.k = k; self.title = title; self.s = s; self.e = e; self.ad = ad; self.loc = loc; self.cal = cal; self.col = col; self.rm = rm
+    }
 }
 
-public struct CalendarSync: Codable, Equatable { public var h: String; public var from: Int64; public var to: Int64; public var ev: [CalEvent] }
-public struct NextAlarm: Codable, Equatable { public var at: Int64?; public var pkg: String? }
-public struct MediaState: Codable, Equatable { public var on: Bool; public var app: String?; public var title: String?; public var artist: String?; public var playing: Bool?; public var vol: Double? }
-public struct Weather: Codable, Equatable { public var place: String; public var temp: Double; public var code: Int; public var hi: Double; public var lo: Double; public var at: Int64 }
-public struct FindWatch: Codable, Equatable { public var on: Bool? }
-public struct RingState: Codable, Equatable { public var on: Bool }
-public struct CameraState: Codable, Equatable { public var state: String; public var frame: String?; public var msg: String? }
+public struct CalendarSync: Codable, Equatable { public var h: String; public var from: Int64; public var to: Int64; public var ev: [CalEvent]; public init(h: String, from: Int64, to: Int64, ev: [CalEvent]) { self.h = h; self.from = from; self.to = to; self.ev = ev } }
+public struct NextAlarm: Codable, Equatable { public var at: Int64?; public var pkg: String?; public init(at: Int64? = nil, pkg: String? = nil) { self.at = at; self.pkg = pkg } }
+public struct MediaState: Codable, Equatable { public var on: Bool; public var app: String?; public var title: String?; public var artist: String?; public var playing: Bool?; public var vol: Double?; public init(on: Bool, app: String? = nil, title: String? = nil, artist: String? = nil, playing: Bool? = nil, vol: Double? = nil) { self.on = on; self.app = app; self.title = title; self.artist = artist; self.playing = playing; self.vol = vol } }
+public struct Weather: Codable, Equatable { public var place: String; public var temp: Double; public var code: Int; public var hi: Double; public var lo: Double; public var at: Int64; public init(place: String, temp: Double, code: Int, hi: Double, lo: Double, at: Int64) { self.place = place; self.temp = temp; self.code = code; self.hi = hi; self.lo = lo; self.at = at } }
+public struct FindWatch: Codable, Equatable { public var on: Bool?; public init(on: Bool? = nil) { self.on = on } }
+public struct RingState: Codable, Equatable { public var on: Bool; public init(on: Bool) { self.on = on } }
+public struct CameraState: Codable, Equatable { public var state: String; public var frame: String?; public var msg: String?; public init(state: String, frame: String? = nil, msg: String? = nil) { self.state = state; self.frame = frame; self.msg = msg } }
 
 // MARK: Montre -> téléphone
 
