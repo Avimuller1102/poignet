@@ -8,4 +8,3 @@ watch/Local.xcconfig
 *.p8
 dist/
 .DS_Store
-watch/build-free/
