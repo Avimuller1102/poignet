@@ -3,6 +3,7 @@
 //   BUNDLE_ID = com.votrenom.poignet
 BUNDLE_ID = fr.poignet.watch
 APP_GROUP = group.$(BUNDLE_ID)
+// Installation directe par Xcode (pas d'App Store) : le profil de développement impose l'environnement
+// push « development », en Debug comme en Release. La montre l'annonce au téléphone (clé PoignetApsEnv).
 APS_ENVIRONMENT = development
-APS_ENVIRONMENT[config=Release] = production
 #include? "../Local.xcconfig"

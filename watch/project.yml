@@ -52,6 +52,7 @@ targets:
         WKBackgroundModes: [remote-notification]
         PoignetAppGroup: $(APP_GROUP)
         PoignetKeychainGroup: $(AppIdentifierPrefix)$(BUNDLE_ID).shared
+        PoignetApsEnv: $(APS_ENVIRONMENT)
         NSBluetoothAlwaysUsageDescription: "Poignet se connecte en Bluetooth à votre téléphone Android pour recevoir notifications et appels."
         NSHealthShareUsageDescription: "Poignet lit vos pas, fréquence cardiaque, calories, distance, sommeil et entraînements pour les copier dans Health Connect sur votre téléphone, uniquement si vous l'activez."
         NSLocalNetworkUsageDescription: "Poignet joint votre téléphone sur le réseau Wi-Fi local ou son point d'accès."

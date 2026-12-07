@@ -12,7 +12,7 @@ implémenté, dépend d'un comportement radio/système qui doit être validé su
 | Parler dans la montre pendant un appel WhatsApp | WhatsApp ne permet pas d'autre terminal audio qu'un périphérique Bluetooth du téléphone. |
 | Notifications « natives » iPhone (synchronisation système, Ne pas déranger miroir, cadrans/complications de l'iPhone) | Réservées au jumelage natif Apple. |
 | Réception app fermée sans compte développeur payant | watchOS ne réveille une app tierce que par push APNs, qui exige une clé de compte payant. |
-| Configuration, activation, mises à jour watchOS sans iPhone | Exigence d'Apple ; aucun contournement n'est tenté. |
+| Activation de la montre et installation de l'app montre sans iPhone | Exigence d'Apple ; aucun contournement n'est tenté. (Les mises à jour de watchOS, elles, se font depuis la montre.) |
 | Liste complète des alarmes Android | Android n'expose que la **prochaine** alarme (`AlarmManager.getNextAlarmClock`). |
 
 ## Expérimental (à valider sur montre)

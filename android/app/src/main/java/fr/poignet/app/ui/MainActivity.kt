@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
             PoignetTheme {
                 var onboarded by remember { mutableStateOf(store.onboardingDone && store.isPaired) }
                 if (!onboarded) OnboardingScreen(onDone = { store.onboardingDone = true; onboarded = true; LinkService.start(this) })
-                else MainScaffold(onRepair = { onboarded = false })
+                else MainScaffold(onRepair = { onboarded = false }, startTab = intent?.getIntExtra("tab", 0) ?: 0)
             }
         }
     }
@@ -72,8 +72,8 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun MainScaffold(onRepair: () -> Unit) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+fun MainScaffold(onRepair: () -> Unit, startTab: Int = 0) {
+    var tab by rememberSaveable { mutableIntStateOf(startTab) }
     val tabs = listOf(
         "Accueil" to Icons.Filled.Home,
         "Notifications" to Icons.Filled.Notifications,

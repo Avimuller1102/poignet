@@ -32,20 +32,5 @@ jobs:
       - name: Tests du noyau Swift (vecteurs Kotlin)
         working-directory: watch/PoignetCore
         run: swift test
-      - name: Outils
-        working-directory: watch
-        run: |
-          brew install xcodegen
-          cp Local.xcconfig.example Local.xcconfig
-          xcodebuild -version
-      - name: Compilation app montre (compte payant)
-        working-directory: watch
-        run: |
-          xcodegen generate
-          xcodebuild -project Poignet.xcodeproj -scheme Poignet -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO build
-      - name: Compilation app montre (compte gratuit)
-        if: always()
-        working-directory: watch
-        run: |
-          xcodegen generate --spec project-free.yml
-          xcodebuild -project Poignet.xcodeproj -scheme Poignet -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Installeur Mac (mode contrôle) + compilation des deux variantes
+        run: ./"Installer Poignet sur la montre.command" --verifier

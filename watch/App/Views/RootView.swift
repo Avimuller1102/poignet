@@ -64,6 +64,17 @@ struct HomeView: View {
                         WeatherRow(w: w)
                     }
                 }
+                if hub.apnsToken.isEmpty && !SharedStorage.defaults.bool(forKey: "tipReturnToApp") {
+                    Section {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Astuce sans compte payant").font(.footnote.bold())
+                            Text("Réglages › Général › Retour au cadran › Poignet › activez « Retour à l'app » : Poignet réapparaît dès que vous levez le poignet et affiche aussitôt les nouveautés.")
+                                .font(.caption2)
+                            Button("Compris") { SharedStorage.defaults.set(true, forKey: "tipReturnToApp"); hub.objectWillChange.send() }
+                                .font(.caption2)
+                        }
+                    }
+                }
                 Section {
                     NavigationLink { NotificationsView() } label: {
                         Label("Notifications\(hub.notifications.isEmpty ? "" : " (\(hub.notifications.count))")", systemImage: "bell.fill")

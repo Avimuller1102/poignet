@@ -29,6 +29,6 @@ object FeatureMatrix {
         Feature("Appareil photo à distance", FeatureStatus.EXPERIMENTAL, "Aperçu ~1 image/s, retardateur ; l'écran du téléphone doit s'allumer"),
         Feature("Météo", FeatureStatus.EXPERIMENTAL, "Open-Meteo, sans compte", { it.weather }),
         Feature("Notifications natives app fermée sans compte développeur", FeatureStatus.BLOCKED, "watchOS : seules les apps avec push APNs (compte payant) sont réveillées"),
-        Feature("Remplacer l'iPhone pour l'installation / mises à jour watchOS", FeatureStatus.BLOCKED, "Jumelage, activation et mises à jour système exigent un iPhone"),
+        Feature("Remplacer l'iPhone pour l'activation de la montre", FeatureStatus.BLOCKED, "Activation et installation de l'app montre exigent un iPhone (une fois) ; les mises à jour watchOS se font depuis la montre"),
     )
 }

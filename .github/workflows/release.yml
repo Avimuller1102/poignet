@@ -1,0 +1,67 @@
+# Publie une nouvelle version de l'app Android dans les « Releases » : l'app la propose alors
+# dans Réglages › Mise à jour de l'app (et le signale par une notification).
+#
+# Lancement : onglet Actions › release › Run workflow (saisir la version, ex. 1.1.0),
+#             ou pousser une étiquette :  git tag v1.1.0 && git push origin v1.1.0
+#
+# Secrets requis (Settings › Secrets and variables › Actions) :
+#   POIGNET_KEYSTORE           : clé de signature Android encodée en base64 (la même pour toutes les versions !)
+#   POIGNET_KEYSTORE_PASSWORD  : son mot de passe
+# Facultatif, si ce dépôt reste privé (les Releases d'un dépôt privé ne sont pas téléchargeables par l'app) :
+#   variable RELEASES_REPO     : dépôt PUBLIC qui ne contient que les APK, ex. Avimuller1102/poignet-releases
+#   secret   RELEASES_TOKEN    : jeton GitHub autorisé à écrire dans ce dépôt (Contents: read and write)
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numéro de version (ex. 1.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
+      TARGET_REPO: ${{ vars.RELEASES_REPO || github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21" }
+      - name: SDK Android 36
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+      - name: Clé de signature
+        env:
+          KS: ${{ secrets.POIGNET_KEYSTORE }}
+          KSPASS: ${{ secrets.POIGNET_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$KSPASS" ]; then
+            echo "::error::Secrets POIGNET_KEYSTORE / POIGNET_KEYSTORE_PASSWORD absents : sans la même clé, Android refuserait la mise à jour."
+            exit 1
+          fi
+          mkdir -p android/keystore
+          echo "$KS" | base64 -d > android/keystore/poignet.jks
+          printf 'storeFile=keystore/poignet.jks\nstorePassword=%s\nkeyAlias=poignet\nkeyPassword=%s\n' "$KSPASS" "$KSPASS" > android/keystore/release.properties
+      - name: Tests et APK signé
+        working-directory: android
+        env:
+          POIGNET_VERSION_NAME: ${{ env.VERSION }}
+          POIGNET_UPDATE_REPO: ${{ env.TARGET_REPO }}
+        run: |
+          export POIGNET_VERSION_NAME="${POIGNET_VERSION_NAME#v}"
+          export POIGNET_VERSION_CODE=$(( ${{ github.run_number }} + 100 ))
+          echo "CODE=$POIGNET_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "NAME=$POIGNET_VERSION_NAME" >> "$GITHUB_ENV"
+          ./gradlew --no-daemon :core:test :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "../Poignet-$POIGNET_VERSION_NAME.apk"
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+        run: |
+          printf 'Nouvelle version de Poignet pour Android.\n\nversionCode: %s\n' "$CODE" > notes.md
+          gh release create "v$NAME" "Poignet-$NAME.apk" --repo "$TARGET_REPO" --title "Poignet $NAME" --notes-file notes.md

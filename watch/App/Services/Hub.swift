@@ -156,11 +156,8 @@ final class Hub: ObservableObject {
     }
 
     private func hello() -> Hello {
-        #if DEBUG
-        let env = "dev"
-        #else
-        let env = "prod"
-        #endif
+        // Environnement push réellement signé dans l'app (voir Config/Poignet.xcconfig).
+        let env = (Bundle.main.object(forInfoDictionaryKey: "PoignetApsEnv") as? String) == "production" ? "prod" : "dev"
         let dev = WKInterfaceDevice.current()
         dev.isBatteryMonitoringEnabled = true
         return Hello(token: apnsToken.isEmpty ? nil : apnsToken, env: env, model: Self.modelIdentifier, os: dev.systemVersion,

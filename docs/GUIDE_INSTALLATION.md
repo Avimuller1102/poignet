@@ -2,12 +2,24 @@
 
 Durée : environ 45 minutes la première fois. Aucune réinitialisation de la montre, aucun root, aucun jailbreak.
 
+## Démarrage rapide (3 étapes)
+
+1. **Téléphone** : installez l'APK Poignet (dernière version : onglet *Releases* du dépôt GitHub), ouvrez-le,
+   touchez **« Tout autoriser en une fois »**, puis suivez l'assistant.
+2. **Mac** (emprunté une heure suffit) + **l'iPhone auquel la montre est jumelée**, branché en USB :
+   double-cliquez sur **« Installer Poignet sur la montre.command »**. Il vérifie Xcode, télécharge ce qui manque,
+   détecte votre compte Apple, trouve la montre, compile et installe. Il vous dit quoi faire s'il bloque.
+3. **Montre** : ouvrez Poignet › « Commencer » › scannez le QR code avec le téléphone › vérifiez le code à 6 chiffres.
+
+Ensuite : l'app Android se met à jour **toute seule depuis ses Réglages** (voir « Mises à jour »), et watchOS se met
+à jour **depuis la montre**. Le Mac et l'iPhone ne resservent que pour réinstaller l'app montre.
+
 ## Ce qu'il vous faut
 
 | Élément | Rôle | Après l'installation |
 |---|---|---|
 | Votre Apple Watch (watchOS 10 ou plus, modèle GPS ou Cellular) | — | — |
-| **Un iPhone auquel la montre est jumelée** (le vôtre, ou un iPhone prêté/ancien) | Activation de la montre et relais d'installation pour Xcode | Peut rester éteint dans un tiroir. Nécessaire à nouveau pour les mises à jour de watchOS et chaque réinstallation |
+| **Un iPhone auquel la montre est jumelée** (le vôtre, ou un iPhone prêté/ancien) | Activation de la montre et relais d'installation pour Xcode | Peut rester éteint dans un tiroir. Nécessaire à nouveau pour chaque réinstallation de l'app montre (pas pour les mises à jour de watchOS) |
 | **Un Mac** avec Xcode 15 ou plus récent | Compile et installe l'app montre | Nécessaire seulement pour réinstaller/mettre à jour |
 | Un compte Apple (gratuit) **ou** Apple Developer (99 $/an) | Signature de l'app | Voir tableau ci-dessous |
 | Le Samsung Galaxy A16 | — | — |
@@ -26,25 +38,34 @@ Durée : environ 45 minutes la première fois. Aucune réinitialisation de la mo
 
 ## Étape 1 — Installer l'app Android
 
-1. Copiez `Poignet-1.0.0.apk` sur le téléphone (câble USB, Google Drive…).
+1. Téléchargez `Poignet-x.y.z.apk` sur le téléphone : dépôt GitHub › *Releases* › dernière version
+   (ou copiez-le par câble USB / Google Drive).
 2. Ouvrez-le ; autorisez « Installer des applications inconnues » pour l'app qui l'ouvre (Mes fichiers, Chrome…).
 3. Si Play Protect avertit : « Plus de détails » → « Installer quand même » (l'APK n'est pas publié sur le Play Store).
+4. Ouvrez Poignet : « Tout autoriser en une fois », puis les deux réglages spéciaux (accès aux notifications,
+   fonctionnement en arrière-plan) via leurs boutons « Autoriser ».
 
-## Étape 2 — Installer l'app montre (sur le Mac)
+## Étape 2 — Installer l'app montre (Mac + iPhone, une fois)
 
-1. Installez Xcode (App Store) et XcodeGen : `brew install xcodegen`.
-2. Dans Xcode → Réglages → Comptes, ajoutez votre identifiant Apple.
-3. Copiez `watch/Local.xcconfig.example` en `watch/Local.xcconfig` et renseignez :
-   - `DEVELOPMENT_TEAM` : identifiant d'équipe (Xcode → Réglages → Comptes → votre équipe) ;
-   - `BUNDLE_ID` : un identifiant unique à vous, par ex. `com.prenomnom.poignet`.
-4. Sur l'iPhone : Réglages → Confidentialité et sécurité → **Mode développeur** → activer (redémarrage). Puis sur la
-   montre : Réglages → Confidentialité et sécurité → Mode développeur → activer.
-5. Branchez l'iPhone au Mac, montre au poignet et déverrouillée, à proximité.
-6. Lancez :
-   - compte payant : `./scripts/build-watch.sh device`
-   - compte gratuit : `FREE=1 ./scripts/build-watch.sh device`
-7. Ouvrez `watch/Poignet.xcodeproj`, choisissez la cible **Poignet** et votre montre comme destination, puis **Product → Run**.
-   La première fois, sur la montre : Réglages → Général → VPN et gestion de l'appareil → faire confiance au développeur.
+**Important : il faut l'iPhone auquel la montre est jumelée.** Un autre iPhone obligerait à effacer la montre pour
+la rejumeler : ne le faites pas sans en mesurer les conséquences (contenu de la montre effacé, rejumelage avec le
+même identifiant Apple).
+
+1. Sur le Mac : installez **Xcode** depuis l'App Store (gratuit, ~10 Go), ouvrez-le une fois, puis
+   Xcode › Réglages (⌘,) › **Comptes** › « + » › **votre** identifiant Apple.
+2. Récupérez le projet : page GitHub du dépôt › bouton vert **Code** › *Download ZIP*, puis décompressez.
+3. Branchez l'iPhone au Mac en USB, déverrouillé (répondez « Se fier »). Montre au poignet, déverrouillée.
+4. Double-cliquez sur **« Installer Poignet sur la montre.command »**.
+   Si macOS refuse (« développeur non identifié ») : clic droit › Ouvrir › Ouvrir. Si rien ne se passe :
+   ouvrez le Terminal, tapez `bash ` puis glissez le fichier dans la fenêtre, et Entrée.
+5. Suivez les messages. Le programme vous demandera, si nécessaire, d'activer le **mode développeur**
+   (iPhone puis montre : Réglages › Confidentialité et sécurité › Mode développeur ; l'option apparaît une
+   fois l'appareil connecté à Xcode) et d'attendre que Xcode « prépare » la montre la première fois.
+6. Fini : l'app Poignet est sur la montre. Si elle affiche « développeur non approuvé » :
+   Réglages › Général › VPN et gestion de l'appareil › faire confiance à votre identifiant Apple.
+
+Le programme choisit tout seul la bonne variante (compte gratuit ou payant) et génère un identifiant d'app unique,
+conservé pour les réinstallations suivantes. Pour les utilisateurs avancés : `scripts/build-watch.sh`.
 
 ## Étape 3 — Jumeler la montre et le téléphone
 
@@ -112,6 +133,26 @@ Internet.
   automatiquement après un délai sans appareil connecté (réglage « Délai d'expiration »).
 - **Data mobile** : la consommation est décomptée de votre forfait ; elle reste faible pour une montre.
 - **Si l'iPhone est allumé et à proximité**, la montre passe d'abord par lui ; iPhone éteint, elle utilise le Wi-Fi.
+
+## Mises à jour
+
+### App Android : depuis le téléphone, sans câble
+Poignet vérifie deux fois par jour s'il existe une nouvelle version et vous envoie une notification.
+Réglages › **Mise à jour de l'app** › « Rechercher » › **« Installer maintenant »**.
+- Le jumelage et les réglages sont **conservés** ; la liaison se coupe quelques secondes pendant l'installation,
+  puis le service redémarre et la montre se reconnecte toute seule.
+- La première fois, Android demande d'autoriser Poignet à « Installer des applis inconnues », puis de confirmer.
+  Sur Android 12 et plus, les mises à jour suivantes peuvent s'installer sans confirmation.
+- Sécurité : Poignet refuse un fichier qui ne serait pas signé par la même clé que l'app installée (et Android
+  le refuserait de toute façon).
+
+### watchOS : depuis la montre
+Montre en Wi-Fi (maison, ou point d'accès du téléphone, voir étape 6), sur son chargeur, batterie ≥ 50 % :
+Réglages › Général › **Mise à jour logicielle**. Aucun iPhone n'est nécessaire (watchOS 6 et plus).
+
+### App Poignet de la montre
+Relancez simplement « Installer Poignet sur la montre.command » sur un Mac, iPhone jumelé branché.
+Avec un compte gratuit, c'est aussi ce qui prolonge l'app de 7 jours ; avec un compte payant, une fois par an suffit.
 
 ## Dépannage
 

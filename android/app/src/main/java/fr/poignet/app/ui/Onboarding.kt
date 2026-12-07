@@ -122,6 +122,18 @@ private fun PermissionsStep() {
     Title("Autorisations")
     Para("Chaque autorisation active une fonction. Vous pourrez les modifier plus tard.")
     @Suppress("UNUSED_EXPRESSION") refresh
+    val all = buildList {
+        if (Build.VERSION.SDK_INT >= 31) { add(Manifest.permission.BLUETOOTH_ADVERTISE); add(Manifest.permission.BLUETOOTH_CONNECT) }
+        else add(Manifest.permission.ACCESS_FINE_LOCATION)
+        addAll(listOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG, Manifest.permission.ANSWER_PHONE_CALLS,
+            Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS, Manifest.permission.SEND_SMS,
+            Manifest.permission.READ_CALENDAR, Manifest.permission.CAMERA))
+        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+    }.toTypedArray()
+    // Un seul bouton : toutes les autorisations Android d'un coup, puis les deux réglages spéciaux.
+    if (!granted(*all)) Button(onClick = { launcher.launch(all) }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Text("Tout autoriser en une fois")
+    }
     PermRow("Accès aux notifications", "Indispensable : notifications, réponses, musique.", NotificationBridge.isEnabled(ctx)) {
         ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }

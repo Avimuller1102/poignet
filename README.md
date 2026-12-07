@@ -13,7 +13,7 @@ agenda, contacts, batterie, recherche du téléphone, météo, appareil photo, s
 
 | | |
 |---|---|
-| **iPhone** | Indispensable **une fois** : la montre doit être configurée avec un iPhone (exigence Apple), qui sert aussi de relais pour installer l'app montre. Ensuite il peut rester éteint. Il redevient nécessaire pour les mises à jour de watchOS. |
+| **iPhone** | Indispensable **une fois** : la montre doit être configurée avec un iPhone (exigence Apple), qui sert aussi de relais pour installer l'app montre. Ensuite il peut rester éteint. Les mises à jour de watchOS se font **depuis la montre** (Réglages › Général › Mise à jour logicielle, en Wi-Fi). |
 | **Mac + Xcode** | Indispensable pour installer l'app montre (pas de publication App Store). |
 | **Compte Apple gratuit** | L'app montre fonctionne **quand elle est ouverte** et doit être réinstallée tous les **7 jours**. |
 | **Compte Apple Developer (99 $/an)** | Notifications et appels **app fermée, écran éteint** (push APNs), installation valable 1 an. |
@@ -46,7 +46,7 @@ agenda, contacts, batterie, recherche du téléphone, météo, appareil photo, s
 |---|---|
 | **Opérationnel (tests logiciels)** | Jumelage et chiffrement, protocole Kotlin ↔ Swift, anti-doublon multi-canal, filtrage des notifications, serveur Wi-Fi local, génération des push APNs, compilation de l'APK |
 | **Expérimental (à valider sur montre)** | Toutes les fonctions utilisateur : notifications, réponses, appels (alerte, décrocher, refuser, composer, historique), musique, volume, batteries, localiser, agenda, contacts, alarme, météo, appareil photo, santé |
-| **Bloqué** | Audio d'appel sur la montre ; réception app fermée sans compte payant ; configuration/mises à jour watchOS sans iPhone |
+| **Bloqué** | Audio d'appel sur la montre ; réception app fermée sans compte payant ; configuration initiale de la montre sans iPhone |
 
 Aucune fonctionnalité n'a encore été testée sur une vraie Apple Watch : voir le [rapport de tests](docs/RAPPORT_TESTS.md).
 

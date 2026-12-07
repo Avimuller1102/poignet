@@ -260,8 +260,22 @@ class LinkService : LifecycleService() {
                 lifecycleScope.launch(Dispatchers.IO) { DataSync.weather(this@LinkService)?.let { deliverInternal(it) } } // réseau : hors fil principal
             }
             store.highestUplinkSeq = engine?.highestUplinkSeq ?: 0
+            if (tick % 720 == 1) lifecycleScope.launch(Dispatchers.IO) { notifyIfUpdate() } // ~2 fois par jour
             publish()
         }
+    }
+
+    private fun notifyIfUpdate() {
+        val c = fr.poignet.app.features.Updater.check() as? fr.poignet.app.features.Updater.Check.Available ?: return
+        if (store.lastUpdateNotified == c.release.versionCode) return
+        store.lastUpdateNotified = c.release.versionCode
+        val pi = PendingIntent.getActivity(this, 9, Intent(this, MainActivity::class.java).putExtra("tab", 4), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        getSystemService(android.app.NotificationManager::class.java).notify(44,
+            NotificationCompat.Builder(this, PoignetApp.CH_ALERTS).setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle("Mise à jour de Poignet disponible")
+                .setContentText("Version ${c.release.versionName} : Réglages › Mise à jour de l'app › Installer maintenant")
+                .setContentIntent(pi).setAutoCancel(true).build())
+        Journal.i("mise à jour", "version ${c.release.versionName} disponible")
     }
 
     // ───────────── routage descendant ─────────────

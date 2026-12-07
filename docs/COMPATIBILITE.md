@@ -30,7 +30,7 @@ Différences selon le modèle : clavier QWERTY à l'écran (Series 7+ et Ultra) 
 
 | Besoin | Obligatoire ? | Pourquoi |
 |---|---|---|
-| iPhone | **Oui, une fois** | Une Apple Watch ne peut être activée et configurée que par un iPhone (ou le jumelage natif, écarté). Les mises à jour de watchOS passent aussi par l'iPhone. |
+| iPhone | **Oui, une fois** | Une Apple Watch ne peut être activée et configurée que par un iPhone (ou le jumelage natif, écarté). Les mises à jour de watchOS, elles, se font depuis la montre (watchOS 6 et plus), en Wi-Fi, sans iPhone. |
 | Mac + Xcode | **Oui, pour installer l'app montre** | Apple n'autorise pas d'autre méthode d'installation pour une app non publiée sur l'App Store |
 | Compte Apple gratuit | Possible | App installée pour **7 jours** ; à réinstaller ensuite depuis le Mac. Pas de push : l'app ne reçoit rien quand elle est fermée. |
 | Compte Apple Developer (99 $/an) | Recommandé | Installation valable 1 an, push APNs (notifications app fermée, écran éteint) |

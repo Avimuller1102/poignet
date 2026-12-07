@@ -26,6 +26,9 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Mise à jour de l'app depuis GitHub (Releases), avec confirmation de l'utilisateur -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- Appels -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
@@ -137,6 +140,7 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".features.FindPhone$StopReceiver" android:exported="false" />
+        <receiver android:name=".features.Updater$ResultReceiver" android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

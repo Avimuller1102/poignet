@@ -150,6 +150,11 @@ class Store(ctx: Context) {
         get() = sp.getLong("downSeq", 0)
         set(v) = sp.edit().putLong("downSeq", v).apply()
 
+    /** Dernière mise à jour déjà signalée (évite de notifier deux fois la même). */
+    var lastUpdateNotified: Int
+        get() = sp.getInt("updNotified", 0)
+        set(v) = sp.edit().putInt("updNotified", v).apply()
+
     var highestUplinkSeq: Long
         get() = sp.getLong("upSeq", 0)
         set(v) = sp.edit().putLong("upSeq", v).apply()

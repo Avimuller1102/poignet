@@ -21,8 +21,11 @@ android {
         applicationId = "fr.poignet.app"
         minSdk = 29 // Android 10 ; le Galaxy A16 est livré sous Android 14 (One UI 6.1) ou plus récent
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        // En publication (GitHub Actions), le numéro de version vient de l'étiquette et du numéro d'exécution.
+        versionCode = (System.getenv("POIGNET_VERSION_CODE") ?: "1").toInt()
+        versionName = System.getenv("POIGNET_VERSION_NAME") ?: "1.0.0"
+        // Dépôt GitHub d'où l'app télécharge ses mises à jour (onglet Releases).
+        buildConfigField("String", "UPDATE_REPO", "\"${System.getenv("POIGNET_UPDATE_REPO") ?: "Avimuller1102/poignet"}\"")
         resourceConfigurations += listOf("fr")
     }
 

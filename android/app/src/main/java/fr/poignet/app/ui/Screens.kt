@@ -315,11 +315,65 @@ fun SettingsScreen(m: Modifier, onRepair: () -> Unit) {
             Text("Ouvrez « Photo » sur la montre ; le téléphone affiche l'aperçu. Pour l'ouvrir écran verrouillé, autorisez « Afficher par-dessus les autres applications ».", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${ctx.packageName}"))) }) { Text("Autoriser l'affichage par-dessus") }
         }
+        Section("Mise à jour de l'app") { UpdateCard() }
         Section("Montre") {
             OutlinedButton(onClick = { scope.launch { store.unpair(); LinkService.stop(ctx); onRepair() } }) { Text("Oublier cette montre et rejumeler") }
             Text("Le secret de jumelage est stocké chiffré par le Keystore matériel du téléphone et exclu des sauvegardes.", style = MaterialTheme.typography.bodySmall)
         }
         Text("Poignet ${fr.poignet.app.BuildConfig.VERSION_NAME} — logiciel libre, sans compte ni serveur.", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+@Composable
+fun UpdateCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf<String?>(null) }
+    var release by remember { mutableStateOf<fr.poignet.app.features.Updater.Release?>(null) }
+    var progress by remember { mutableStateOf<Float?>(null) }
+    val U = fr.poignet.app.features.Updater
+    Column {
+        Text("Version installée : ${fr.poignet.app.BuildConfig.VERSION_NAME} (${fr.poignet.app.BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodySmall)
+        Text("Le jumelage et les réglages sont conservés ; la montre se reconnecte seule après quelques secondes.", style = MaterialTheme.typography.bodySmall)
+        release?.let { r ->
+            Text("Nouvelle version ${r.versionName} disponible (${r.size / 1_048_576 + 1} Mo)", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            if (r.notes.isNotBlank()) Text(r.notes.take(600), style = MaterialTheme.typography.bodySmall)
+        }
+        progress?.let { androidx.compose.material3.LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = progress == null, onClick = {
+                state = "Recherche…"
+                scope.launch {
+                    val c = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { U.check() }
+                    when (c) {
+                        is fr.poignet.app.features.Updater.Check.Available -> { release = c.release; state = null }
+                        is fr.poignet.app.features.Updater.Check.UpToDate -> { release = null; state = "Poignet est à jour." }
+                        is fr.poignet.app.features.Updater.Check.Failed -> state = c.reason
+                    }
+                }
+            }) { Text("Rechercher") }
+            release?.let { r ->
+                Button(enabled = progress == null, onClick = {
+                    if (!U.canInstall(ctx)) {
+                        state = "Autorisez « Installer des applis inconnues » pour Poignet, puis touchez à nouveau « Installer maintenant »."
+                        ctx.startActivity(U.installPermissionIntent(ctx)); return@Button
+                    }
+                    progress = 0f; state = "Téléchargement…"
+                    scope.launch {
+                        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                val f = U.download(ctx, r) { p -> progress = p }
+                                if (!U.sameSigner(ctx, f)) error("fichier non signé par la clé de Poignet : installation refusée")
+                                U.install(ctx, f)
+                            }
+                        }
+                        progress = null
+                        state = result.fold({ "Installation en cours… (confirmez si Android le demande)" }, { "Échec : ${it.message}" })
+                    }
+                }) { Text("Installer maintenant") }
+            }
+        }
+        state?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
