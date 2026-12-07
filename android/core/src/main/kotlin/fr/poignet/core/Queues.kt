@@ -45,6 +45,10 @@ class DownlinkQueue(
     @Synchronized
     fun pending(after: Long = 0, limit: Int = 50): List<Item> = items.filter { it.seq > after }.take(limit)
 
+    /** L'élément [seq] est-il encore en attente d'accusé de réception ? */
+    @Synchronized
+    fun contains(seq: Long): Boolean = items.any { it.seq == seq }
+
     @Synchronized
     fun ack(upTo: Long) {
         items.removeAll { it.seq <= upTo }

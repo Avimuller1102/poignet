@@ -1,0 +1,97 @@
+package fr.poignet.app.ui
+
+import android.Manifest
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.core.content.ContextCompat
+import fr.poignet.app.PoignetApp
+import fr.poignet.app.link.LanServer
+import fr.poignet.app.link.LinkService
+import fr.poignet.app.notif.NotificationBridge
+
+enum class CheckLevel { OK, WARN, FAIL, INFO }
+
+data class Check(val title: String, val level: CheckLevel, val detail: String, val fix: (() -> Intent)? = null, val fixLabel: String = "Corriger")
+
+/** Diagnostic automatique : vérifie tout ce qui conditionne la fiabilité, propose une correction. */
+object Diagnostics {
+    private fun Context.has(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+    fun appSettings(ctx: Context) = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
+
+    fun run(ctx: Context): List<Check> {
+        val store = PoignetApp.instance.store
+        val st = LinkService.state.value
+        val w = store.watch.value
+        val out = ArrayList<Check>()
+        val model = "${Build.MANUFACTURER} ${Build.MODEL}"
+        out += Check("Téléphone", CheckLevel.INFO, "$model — Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})" +
+            if (Build.MODEL.startsWith("SM-A16")) " — Galaxy A16 détecté" else "")
+
+        out += if (store.isPaired) Check("Jumelage", CheckLevel.OK, "Montre jumelée${if (w.model.isNotBlank()) " (${w.model}, watchOS ${w.os})" else ""}")
+        else Check("Jumelage", CheckLevel.FAIL, "Aucune montre jumelée : scannez le QR code affiché par l'app Poignet sur la montre.")
+
+        out += if (st.running) Check("Service en arrière-plan", CheckLevel.OK, "Actif")
+        else Check("Service en arrière-plan", CheckLevel.FAIL, "Arrêté", { Intent(ctx, MainActivity::class.java).putExtra("restart", true) }, "Redémarrer")
+
+        out += if (NotificationBridge.isEnabled(ctx)) Check("Accès aux notifications", CheckLevel.OK, "Accordé")
+        else Check("Accès aux notifications", CheckLevel.FAIL, "Indispensable pour transférer les notifications et piloter la musique.",
+            { Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) })
+
+        val pm = ctx.getSystemService(PowerManager::class.java)
+        out += if (pm.isIgnoringBatteryOptimizations(ctx.packageName)) Check("Optimisation de la batterie", CheckLevel.OK, "Poignet n'est pas mis en veille")
+        else Check("Optimisation de la batterie", CheckLevel.FAIL,
+            "Samsung peut endormir Poignet : autorisez « Non restreinte » et ajoutez Poignet aux « Applications jamais en veille ».",
+            { Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")) })
+
+        if (Build.VERSION.SDK_INT >= 33) out += if (ctx.has(Manifest.permission.POST_NOTIFICATIONS)) Check("Notifications de Poignet", CheckLevel.OK, "Autorisées")
+        else Check("Notifications de Poignet", CheckLevel.WARN, "Nécessaires pour la notification de service et la recherche du téléphone.", { appSettings(ctx) })
+
+        val bt = ctx.getSystemService(BluetoothManager::class.java)?.adapter
+        out += when {
+            bt == null -> Check("Bluetooth LE", CheckLevel.FAIL, "Pas d'adaptateur Bluetooth")
+            Build.VERSION.SDK_INT >= 31 && !ctx.has(Manifest.permission.BLUETOOTH_ADVERTISE) -> Check("Bluetooth LE", CheckLevel.FAIL, "Autorisation « Appareils à proximité » manquante", { appSettings(ctx) })
+            !bt.isEnabled -> Check("Bluetooth LE", CheckLevel.WARN, "Bluetooth désactivé : liaison directe impossible", { Intent(Settings.ACTION_BLUETOOTH_SETTINGS) })
+            !bt.isMultipleAdvertisementSupported -> Check("Bluetooth LE", CheckLevel.FAIL, "Ce téléphone ne peut pas annoncer en BLE (mode périphérique)")
+            else -> Check("Bluetooth LE", if (st.bleConnected) CheckLevel.OK else CheckLevel.INFO, "Liaison : ${st.ble}")
+        }
+
+        val addrs = LanServer.localAddresses()
+        out += when {
+            !store.features.value.lan -> Check("Wi-Fi local", CheckLevel.INFO, "Désactivé dans les réglages")
+            addrs.isEmpty() -> Check("Wi-Fi local", CheckLevel.WARN, "Ni Wi-Fi ni point d'accès actif : la montre ne peut pas joindre le téléphone en direct hors Bluetooth.",
+                { Intent(Settings.ACTION_WIFI_SETTINGS) })
+            else -> Check("Wi-Fi local", if (st.lanRunning) CheckLevel.OK else CheckLevel.FAIL, "Adresses : ${addrs.joinToString { "$it:${LanServer.PORT}" }}")
+        }
+
+        out += when {
+            store.apnsP8 == null -> Check("Push Apple (APNs)", CheckLevel.WARN, "Non configuré : sans push, la montre ne reçoit rien quand son app Poignet est fermée (contrainte watchOS).")
+            w.apnsToken.isBlank() -> Check("Push Apple (APNs)", CheckLevel.WARN, "Clé importée, mais la montre n'a pas encore transmis son jeton : ouvrez Poignet sur la montre près du téléphone.")
+            st.apns.startsWith("erreur") -> Check("Push Apple (APNs)", CheckLevel.FAIL, st.apns)
+            else -> Check("Push Apple (APNs)", CheckLevel.OK, "Prêt (${if (w.apnsEnv == "prod") "production" else "sandbox"})")
+        }
+
+        val phonePerms = listOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_CONTACTS)
+        val missing = phonePerms.filterNot { ctx.has(it) }
+        out += if (missing.isEmpty()) Check("Appels", CheckLevel.OK, "Détection, nom de l'appelant, décrocher/refuser depuis la montre")
+        else Check("Appels", CheckLevel.WARN, "Autorisations manquantes : ${missing.joinToString { it.substringAfterLast('.') }}", { appSettings(ctx) })
+
+        out += if (w.lastSeen > 0) {
+            val ago = (System.currentTimeMillis() - w.lastSeen) / 60000
+            Check("Dernier contact avec la montre", if (ago < 60) CheckLevel.OK else CheckLevel.WARN,
+                if (ago < 1) "à l'instant via ${st.lastTransport?.label ?: "?"}" else "il y a $ago min")
+        } else Check("Dernier contact avec la montre", CheckLevel.WARN, "Jamais : ouvrez Poignet sur la montre, Bluetooth activé, près du téléphone.")
+
+        if (w.battery >= 0) out += Check("Batterie de la montre", if (w.battery > 15) CheckLevel.INFO else CheckLevel.WARN, "${w.battery} %")
+        out += Check("File d'attente", if (st.queue < 100) CheckLevel.INFO else CheckLevel.WARN, "${st.queue} élément(s) en attente de livraison")
+        return out
+    }
+
+    fun asText(checks: List<Check>) = checks.joinToString("\n") { "[${it.level}] ${it.title} : ${it.detail}" }
+}

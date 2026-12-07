@@ -1,0 +1,161 @@
+package fr.poignet.app.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import fr.poignet.core.AppMode
+import fr.poignet.core.B64
+import fr.poignet.core.PolicyPrefs
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Chiffrement local des secrets (clé de jumelage, clé APNs .p8) par une clé AES matérielle
+ * de l'Android Keystore, non exportable. Le fichier de préférences ne contient que du chiffré.
+ */
+object KeyVault {
+    private const val ALIAS = "poignet-vault-v1"
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build(),
+        )
+        return gen.generateKey()
+    }
+
+    fun wrap(plain: ByteArray): String {
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, key())
+        return B64.encode(c.iv) + "." + B64.encode(c.doFinal(plain))
+    }
+
+    fun unwrap(s: String): ByteArray? = runCatching {
+        val (iv, ct) = s.split('.').let { B64.decode(it[0]) to B64.decode(it[1]) }
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+        c.doFinal(ct)
+    }.getOrNull()
+}
+
+@Serializable
+data class CallPrefs(
+    val forwardCalls: Boolean = true,
+    val showCallerPhoto: Boolean = true,
+    val quickReplies: List<String> = listOf(
+        "Je ne peux pas répondre, je te rappelle.",
+        "En réunion, je te rappelle plus tard.",
+        "J'arrive.",
+        "Envoie-moi un message.",
+    ),
+    /** Quand on décroche depuis la montre : activer le haut-parleur du téléphone si possible. */
+    val speakerOnAnswer: Boolean = false,
+)
+
+@Serializable
+data class FeaturePrefs(
+    val calendar: Boolean = true,
+    val contacts: Boolean = true,
+    val media: Boolean = true,
+    val weather: Boolean = false,
+    val health: Boolean = false,
+    val alarms: Boolean = true,
+    val lan: Boolean = true,
+    val ble: Boolean = true,
+    val push: Boolean = true,
+)
+
+@Serializable
+data class WatchInfo(
+    val name: String = "",
+    val model: String = "",
+    val os: String = "",
+    val appVersion: String = "",
+    val apnsToken: String = "",
+    val apnsEnv: String = "dev",
+    val battery: Int = -1,
+    val charging: Boolean = false,
+    val lastSeen: Long = 0,
+)
+
+@Serializable
+data class ApnsSettings(
+    val teamId: String = "",
+    val keyId: String = "",
+    val bundleId: String = "fr.poignet.watch",
+    val sandbox: Boolean = true,
+)
+
+/** Préférences de l'application ; les secrets passent par [KeyVault]. */
+class Store(ctx: Context) {
+    private val sp: SharedPreferences = ctx.getSharedPreferences("poignet", Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private inline fun <reified T> read(key: String, def: T): T =
+        sp.getString(key, null)?.let { runCatching { json.decodeFromString<T>(it) }.getOrNull() } ?: def
+
+    private inline fun <reified T> write(key: String, v: T) = sp.edit().putString(key, json.encodeToString(v)).apply()
+
+    private val _policy = MutableStateFlow(read("policy", PolicyPrefs()))
+    val policy: StateFlow<PolicyPrefs> = _policy
+    fun updatePolicy(f: (PolicyPrefs) -> PolicyPrefs) { _policy.value = f(_policy.value); write("policy", _policy.value) }
+    fun setAppMode(pkg: String, mode: AppMode) = updatePolicy { it.copy(perApp = it.perApp + (pkg to mode)) }
+
+    private val _calls = MutableStateFlow(read("calls", CallPrefs()))
+    val calls: StateFlow<CallPrefs> = _calls
+    fun updateCalls(f: (CallPrefs) -> CallPrefs) { _calls.value = f(_calls.value); write("calls", _calls.value) }
+
+    private val _features = MutableStateFlow(read("features", FeaturePrefs()))
+    val features: StateFlow<FeaturePrefs> = _features
+    fun updateFeatures(f: (FeaturePrefs) -> FeaturePrefs) { _features.value = f(_features.value); write("features", _features.value) }
+
+    private val _watch = MutableStateFlow(read("watch", WatchInfo()))
+    val watch: StateFlow<WatchInfo> = _watch
+    fun updateWatch(f: (WatchInfo) -> WatchInfo) { _watch.value = f(_watch.value); write("watch", _watch.value) }
+
+    private val _apns = MutableStateFlow(read("apns", ApnsSettings()))
+    val apns: StateFlow<ApnsSettings> = _apns
+    fun updateApns(f: (ApnsSettings) -> ApnsSettings) { _apns.value = f(_apns.value); write("apns", _apns.value) }
+
+    var masterKey: ByteArray?
+        get() = sp.getString("master", null)?.let { KeyVault.unwrap(it) }
+        set(v) { sp.edit().apply { if (v == null) remove("master") else putString("master", KeyVault.wrap(v)) }.apply() }
+
+    var apnsP8: String?
+        get() = sp.getString("p8", null)?.let { KeyVault.unwrap(it)?.toString(Charsets.UTF_8) }
+        set(v) { sp.edit().apply { if (v == null) remove("p8") else putString("p8", KeyVault.wrap(v.toByteArray())) }.apply() }
+
+    var onboardingDone: Boolean
+        get() = sp.getBoolean("onboarded", false)
+        set(v) = sp.edit().putBoolean("onboarded", v).apply()
+
+    var highestUplinkSeq: Long
+        get() = sp.getLong("upSeq", 0)
+        set(v) = sp.edit().putLong("upSeq", v).apply()
+
+    /** Applications vues au moins une fois (pour la liste des réglages). */
+    var knownApps: Map<String, String>
+        get() = read("apps", emptyMap())
+        set(v) = write("apps", v)
+
+    val isPaired get() = sp.contains("master")
+
+    fun unpair() {
+        sp.edit().remove("master").remove("watch").remove("upSeq").apply()
+        _watch.value = WatchInfo()
+    }
+}
