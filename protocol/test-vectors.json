@@ -1,0 +1,61 @@
+{
+    "master": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+    "p2w": "30b519447ceeef3ecf57f8e5911042b1a690f52ad50afc430dab2d8c7624fef8",
+    "w2p": "3d9baa56510280b91c32232cf292eb85abc1f024db62287d13099b96be84aea0",
+    "pairId": "dhAe_oaJhyk",
+    "sas": "591128",
+    "qr": "pgn1.oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8.TW9udHJlIHRlc3Q",
+    "manual": "UCQ2-FI5E-UWTK-PKFJ-VKV2-ZLNO-V6YL-DMVT-WS23-NN5Y-XG5L-XPF5-X27Q-ADUY",
+    "notifIdForKey0|com.x|1|null|0": "D40T8pItSZBLzul-",
+    "envelopes": [
+        {
+            "dir": 1,
+            "seq": 1700000000000000,
+            "plaintext": "{\"t\":\"notif\",\"id\":\"aaaabbbbccccdddd\",\"pkg\":\"com.whatsapp\",\"app\":\"WhatsApp\",\"title\":\"Léa\",\"body\":\"Salut 👋 ça va ?\",\"time\":1700000000000,\"cat\":\"msg\",\"conv\":true,\"acts\":[{\"i\":0,\"l\":\"Répondre\",\"input\":true,\"sugg\":[\"Oui\"]}]}",
+            "envelope": "010100060a24181e40000102030405060708090a0b0c8342d1919ee448f4996c5a2b28383ae676b44e45702ec7a40c3a74069c58cb7bd0fb60e7e526125f2a9982707709e02e6849d8adcd1217e0db8c5c5043f9deee9e14dbe68a0e10140c99bc9e9681671d6f77c26c3c35ff266c75e01985672f9412c458e10dfae9571b1d71c711df8dc97c5027b1e6cf75b468f865cfa8e9d33882c45f513133893573d1316267f9e53f731d2cbf577b6615615de384e888d330603ee65362d38a562815b75e0e923e6d51bf0737e2ee3a6c281c02d90836161467ef7af339d341dca745485e5634dc34ddc76e10e1fd690f6bba66f62c2c0aaf7e8e513b71b354f0afff5da5b26e4c4a5f"
+        },
+        {
+            "dir": 1,
+            "seq": 1700000000000001,
+            "plaintext": "{\"t\":\"call\",\"cid\":\"c1\",\"state\":\"ringing\",\"name\":\"Maman\",\"num\":\"+33612345678\",\"since\":1700000000000}",
+            "envelope": "010100060a24181e40010102030405060708090a0b0c8342d1919ee445fa81691e2526793ae676b44e47206d8ae41d2c77119a19923dc6f66aa2a06a05166199d6337903af3a3d6cd8b4df1d45bcdbce0b5c11b3deff8f7085b6cc4e65514a8ca89ececa601864369d6c4ac761777e69f24bda33668618d676067373dfd7658b35808401d32a638749"
+        },
+        {
+            "dir": 1,
+            "seq": 1700000000000002,
+            "plaintext": "{\"t\":\"status\",\"bat\":73,\"chg\":true,\"ringer\":\"vibrate\"}",
+            "envelope": "010100060a24181e40020102030405060708090a0b0c8342d1919ee455ef8c71497a263671e035fa4e1e267c8ae40d307147c54fda6ad1b326b7a06a05513f998270620fef727e55dcfbc3c0947154f9daebebc89da752b14f84d8"
+        },
+        {
+            "dir": 2,
+            "seq": 1700000000000003,
+            "plaintext": "{\"t\":\"hello\",\"token\":\"00ff\",\"model\":\"Watch6,1\",\"os\":\"26.1\",\"bat\":55,\"ver\":\"1.0\",\"since\":1700000000000000}",
+            "envelope": "010200060a24181e40030102030405060708090a0b0c29e3ef7d3ee8a7c196406584fc125b38c4e215ab2638111f2cde96f1f05b5f36fe302f412549d21aa73b48b4a80c061ccbbdfcaa54141fbc03b8b17a8bf048019b3bcd7adf044b2518088916a812c1d5516c5dcffb94428c8e9bd8fd046b52828773c07e8ad0e74d178f50b7d22bff491094b753e20763d679"
+        },
+        {
+            "dir": 2,
+            "seq": 1700000000000004,
+            "plaintext": "{\"t\":\"callcmd\",\"cmd\":\"accept\",\"cid\":\"c1\"}",
+            "envelope": "010200060a24181e40040102030405060708090a0b0c29e3ef7d3ee8acc5964069cbb4120375ccea1fab2638404c29ddc4a9f01a1231f2382f41257d824cb9d573da8f121455febb7e8c2bbbe2427f"
+        },
+        {
+            "dir": 2,
+            "seq": 1700000000000005,
+            "plaintext": "{\"t\":\"action\",\"id\":\"aaaabbbbccccdddd\",\"i\":0,\"text\":\"D'accord !\"}",
+            "envelope": "010200060a24181e40050102030405060708090a0b0c29e3ef7d3ee8aec78e4565c8f21c0d3ecba541ab7d7b404e28dad6bfb1555331ff38691f25329107e6694eb4bb5a4f46d0ece4b2320148f151f5ef3cc9b01e5eee72437ee7db9005cb05965f8ed9a825"
+        }
+    ],
+    "chunks": [
+        {
+            "data": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+            "mtu": 100,
+            "msgId": 9,
+            "chunks": [
+                "0309000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061",
+                "010962636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3",
+                "0109c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425",
+                "0009262728292a2b"
+            ]
+        }
+    ]
+}

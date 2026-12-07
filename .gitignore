@@ -1,0 +1,10 @@
+android/.gradle/
+android/**/build/
+android/local.properties
+android/keystore/*.jks
+watch/PoignetCore/.build/
+watch/**/*.xcodeproj/
+watch/Local.xcconfig
+*.p8
+dist/
+.DS_Store

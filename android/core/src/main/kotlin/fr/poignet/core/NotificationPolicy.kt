@@ -1,0 +1,208 @@
+package fr.poignet.core
+
+import kotlinx.serialization.Serializable
+
+/** Représentation indépendante d'Android d'une notification (remplie par le NotificationListenerService). */
+data class NotificationInput(
+    val key: String,
+    val pkg: String,
+    val appLabel: String,
+    val title: String = "",
+    val text: String = "",
+    val bigText: String = "",
+    val conversationTitle: String = "",
+    /** Messages d'un MessagingStyle (expéditeur, texte, horodatage). */
+    val messages: List<StyledMessage> = emptyList(),
+    val category: String? = null,
+    val importance: Int = 3,
+    val postTime: Long = 0,
+    val isOngoing: Boolean = false,
+    val isGroupSummary: Boolean = false,
+    val isForegroundService: Boolean = false,
+    val isLocalOnly: Boolean = false,
+    val isMediaStyle: Boolean = false,
+    val isCallStyle: Boolean = false,
+    val actions: List<ActionInput> = emptyList(),
+)
+
+data class StyledMessage(val sender: String, val text: String, val time: Long)
+data class ActionInput(val label: String, val hasRemoteInput: Boolean, val choices: List<String> = emptyList(), val semantic: Int = 0)
+
+@Serializable
+enum class AppMode { ALL, CONVERSATIONS_ONLY, SILENT, OFF }
+
+@Serializable
+data class PolicyPrefs(
+    val enabled: Boolean = true,
+    val perApp: Map<String, AppMode> = emptyMap(),
+    /** Mode des applications jamais vues. */
+    val defaultMode: AppMode = AppMode.ALL,
+    /** Heures calmes en minutes depuis minuit (début/fin) ; null = désactivées. */
+    val quietStart: Int? = null,
+    val quietEnd: Int? = null,
+    /** Comme sur iPhone : ne pas vibrer au poignet si le téléphone est en cours d'utilisation. */
+    val silentWhenPhoneInUse: Boolean = true,
+    val forwardVoipCalls: Boolean = true,
+)
+
+sealed class Decision {
+    data class Forward(val notif: Notif) : Decision()
+    data class VoipCall(val call: CallEvent, val answerAction: Int?, val declineAction: Int?) : Decision()
+    data class Skip(val reason: String) : Decision()
+}
+
+object KnownApps {
+    /** Applications téléphone : les appels GSM sont gérés par le module d'appels, pas par les notifications. */
+    val DIALERS = setOf(
+        "com.samsung.android.incallui", "com.samsung.android.dialer", "com.android.server.telecom",
+        "com.google.android.dialer", "com.android.dialer", "com.android.incallui",
+    )
+    val SMS = setOf(
+        "com.samsung.android.messaging", "com.google.android.apps.messaging", "com.android.mms",
+    )
+    val VOIP = mapOf(
+        "com.whatsapp" to "whatsapp", "com.whatsapp.w4b" to "whatsapp",
+        "org.telegram.messenger" to "telegram", "org.thoughtcrime.securesms" to "signal",
+        "com.facebook.orca" to "messenger", "com.instagram.android" to "instagram",
+        "com.skype.raider" to "skype", "com.google.android.apps.tachyon" to "meet",
+        "com.discord" to "discord", "us.zoom.videomeetings" to "zoom", "com.viber.voip" to "viber",
+    )
+    val MESSAGING = VOIP.keys + SMS + setOf("com.google.android.apps.dynamite", "com.slack", "com.microsoft.teams")
+    val EMAIL = setOf("com.google.android.gm", "com.samsung.android.email.provider", "com.microsoft.office.outlook")
+
+    /** Bruit système désactivé par défaut (l'utilisateur peut le réactiver). */
+    val DEFAULT_OFF = setOf(
+        "android", "com.android.systemui", "com.samsung.android.lool", "com.android.vending",
+        "com.google.android.gms", "com.samsung.android.app.smartcapture", "com.sec.android.app.launcher",
+        "com.android.providers.downloads", "com.samsung.android.da.daagent", "com.google.android.apps.photos",
+    )
+
+    /** Calendrier/horloge : déjà synchronisés sous forme de données, inutile de doubler les alertes. */
+    val SYNCED_ELSEWHERE = setOf(
+        "com.samsung.android.calendar", "com.google.android.calendar", "com.sec.android.app.clockpackage",
+        "com.google.android.deskclock",
+    )
+}
+
+/**
+ * Décide ce qui part vers la montre. Sans état Android : entièrement testé en JVM.
+ * Gère : filtres par application, heures calmes, déduplication (même clé, même contenu, ou même
+ * message reçu par deux applications SMS), extraction des seuls nouveaux messages d'une conversation.
+ */
+class NotificationPolicy(private val clock: () -> Long = System::currentTimeMillis) {
+    private val lastFingerprint = LinkedHashMap<String, Pair<Int, Long>>()
+    private val lastMessageTime = HashMap<String, Long>()
+    private val crossApp = LinkedHashMap<Int, Long>()
+
+    fun idFor(key: String): String = B64.encode(sha256(key.toByteArray(Charsets.UTF_8))).take(16)
+
+    @Synchronized
+    fun decide(n: NotificationInput, prefs: PolicyPrefs, minuteOfDay: Int, phoneInUse: Boolean): Decision {
+        if (!prefs.enabled) return Decision.Skip("transfert désactivé")
+        if (n.pkg in KnownApps.DIALERS) return Decision.Skip("appel géré par le module téléphonie")
+        val mode = prefs.perApp[n.pkg] ?: if (n.pkg in KnownApps.DEFAULT_OFF || n.pkg in KnownApps.SYNCED_ELSEWHERE) AppMode.OFF else prefs.defaultMode
+        if (mode == AppMode.OFF) return Decision.Skip("application désactivée")
+
+        val isCall = n.category == "call" || n.isCallStyle
+        if (isCall && prefs.forwardVoipCalls && n.pkg in KnownApps.VOIP) {
+            val answer = n.actions.indexOfFirst { it.semantic == SEMANTIC_CALL || it.label.lowercase().let { l -> l.contains("répondre") || l.contains("repondre") || l.contains("answer") || l.contains("accept") || l.contains("décrocher") } }
+            val decline = n.actions.indexOfFirst { it.semantic == SEMANTIC_DECLINE || it.label.lowercase().let { l -> l.contains("refuser") || l.contains("decline") || l.contains("raccrocher") || l.contains("hang") || l.contains("ignore") } }
+            val fp = ("call" + n.key).hashCode()
+            val prev = lastFingerprint[n.key]
+            if (n.isOngoing && prev != null && prev.first == fp) return Decision.Skip("appel déjà signalé")
+            remember(n.key, fp)
+            return Decision.VoipCall(
+                CallEvent(cid = idFor(n.key), state = "ringing", src = KnownApps.VOIP[n.pkg] ?: "other", name = n.title.ifBlank { n.appLabel }, since = n.postTime, canAnswer = answer >= 0),
+                answer.takeIf { it >= 0 }, decline.takeIf { it >= 0 },
+            )
+        }
+
+        if (n.isOngoing) return Decision.Skip("notification permanente")
+        if (n.isGroupSummary) return Decision.Skip("résumé de groupe")
+        if (n.isForegroundService) return Decision.Skip("service de premier plan")
+        if (n.isMediaStyle) return Decision.Skip("lecteur multimédia (géré par la télécommande)")
+        if (n.importance in 0..2) return Decision.Skip("importance faible")
+
+        val conv = n.messages.isNotEmpty() || n.category == "msg" || n.pkg in KnownApps.MESSAGING
+        if (mode == AppMode.CONVERSATIONS_ONLY && !conv) return Decision.Skip("seules les conversations sont transférées")
+
+        // Corps : seulement les nouveaux messages d'une conversation.
+        val body: String
+        val title: String
+        if (n.messages.isNotEmpty()) {
+            val since = lastMessageTime[n.key] ?: 0L
+            val fresh = n.messages.filter { it.time > since }
+            if (fresh.isEmpty()) return Decision.Skip("mise à jour sans nouveau message")
+            lastMessageTime[n.key] = fresh.maxOf { it.time }
+            val group = n.conversationTitle.isNotBlank()
+            body = fresh.takeLast(5).joinToString("\n") { if (group) "${it.sender} : ${it.text}" else it.text }
+            title = n.conversationTitle.ifBlank { fresh.last().sender.ifBlank { n.title } }
+            if (lastMessageTime.size > 500) lastMessageTime.remove(lastMessageTime.keys.first())
+        } else {
+            body = n.bigText.ifBlank { n.text }
+            title = n.title
+        }
+        if (title.isBlank() && body.isBlank()) return Decision.Skip("vide")
+
+        val fp = (n.pkg + "\u0000" + title + "\u0000" + body).hashCode()
+        val now = clock()
+        val prev = lastFingerprint[n.key]
+        if (prev != null && prev.first == fp && now - prev.second < 10 * 60_000) return Decision.Skip("doublon (même contenu)")
+        // Même SMS affiché par deux applications de messagerie (ex. Samsung Messages + Google Messages).
+        if (n.pkg in KnownApps.SMS) {
+            val cross = (title + "\u0000" + body).hashCode()
+            val seen = crossApp[cross]
+            if (seen != null && now - seen < 60_000 && prev == null) return Decision.Skip("doublon (autre application SMS)")
+            crossApp[cross] = now
+            if (crossApp.size > 200) crossApp.remove(crossApp.keys.first())
+        }
+        remember(n.key, fp)
+
+        val quiet = inQuietHours(prefs, minuteOfDay)
+        val silent = mode == AppMode.SILENT || quiet || (prefs.silentWhenPhoneInUse && phoneInUse)
+        return Decision.Forward(
+            Notif(
+                id = idFor(n.key), pkg = n.pkg, app = n.appLabel,
+                title = title.take(200), body = body.take(1500), time = n.postTime,
+                cat = category(n), conv = conv,
+                acts = n.actions.mapIndexedNotNull { i, a ->
+                    if (a.label.isBlank()) null else NotifAction(i, a.label.take(40), a.hasRemoteInput, a.choices.take(6))
+                }.take(4),
+                silent = silent,
+            ),
+        )
+    }
+
+    @Synchronized
+    fun forget(key: String) {
+        lastFingerprint.remove(key)
+        lastMessageTime.remove(key)
+    }
+
+    private fun remember(key: String, fp: Int) {
+        lastFingerprint[key] = fp to clock()
+        if (lastFingerprint.size > 500) lastFingerprint.remove(lastFingerprint.keys.first())
+    }
+
+    private fun category(n: NotificationInput): String = when {
+        n.category == "msg" || n.messages.isNotEmpty() || n.pkg in KnownApps.MESSAGING -> "msg"
+        n.category == "email" || n.pkg in KnownApps.EMAIL -> "email"
+        n.category == "social" -> "social"
+        n.category == "event" || n.category == "reminder" || n.category == "alarm" -> "event"
+        n.category == "call" || n.category == "missed_call" -> "call"
+        else -> "other"
+    }
+
+    companion object {
+        /** Valeurs de Notification.Action.SEMANTIC_ACTION_* utiles. */
+        const val SEMANTIC_CALL = 10
+        const val SEMANTIC_DECLINE = 11 // non officiel : renseigné par l'appelant après analyse
+        const val SEMANTIC_REPLY = 1
+
+        fun inQuietHours(p: PolicyPrefs, minute: Int): Boolean {
+            val s = p.quietStart ?: return false
+            val e = p.quietEnd ?: return false
+            return if (s <= e) minute in s until e else minute >= s || minute < e
+        }
+    }
+}
