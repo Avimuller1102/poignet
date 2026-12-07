@@ -190,6 +190,11 @@ class NotificationBridge : NotificationListenerService() {
                 StyledMessage(sender, text, b.getLong("time"))
             }
         val template = x.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        val selfName = runCatching {
+            val person = if (android.os.Build.VERSION.SDK_INT >= 33) x.getParcelable(Notification.EXTRA_MESSAGING_PERSON, android.app.Person::class.java)
+            else @Suppress("DEPRECATION") x.getParcelable<android.app.Person>(Notification.EXTRA_MESSAGING_PERSON)
+            person?.name?.toString() ?: x.getCharSequence("android.selfDisplayName")?.toString()
+        }.getOrNull().orEmpty()
         return NotificationInput(
             key = sbn.key, pkg = sbn.packageName, appLabel = label,
             title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty(),
@@ -218,6 +223,7 @@ class NotificationBridge : NotificationListenerService() {
                     semantic = a.semanticAction,
                 )
             } ?: emptyList(),
+            selfName = selfName,
         )
     }
 

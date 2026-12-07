@@ -31,8 +31,11 @@ struct CallView: View {
                     HStack {
                         Button("Silence") { hub.callCommand("silence"); hub.stopRinging() }.font(.footnote)
                         if c.src == nil, c.num != nil {
-                            TextFieldLink(prompt: Text("SMS")) { Image(systemName: "message.fill") }
-                                onSubmit: { t in if !t.isEmpty { hub.callCommand("sms", text: t); hub.callCommand("reject") } }
+                            TextFieldLink(prompt: Text("SMS"), label: {
+                                Image(systemName: "message.fill")
+                            }, onSubmit: { t in
+                                if !t.isEmpty { hub.callCommand("sms", text: t); hub.callCommand("reject") }
+                            })
                         }
                     }
                 } else {

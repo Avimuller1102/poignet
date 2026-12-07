@@ -42,3 +42,12 @@ Montre → téléphone : `hello`, `ack`, `dismiss`, `read`, `action`, `findphone
 
 Les champs absents prennent leur valeur par défaut ; un type inconnu est ignoré (compatibilité ascendante).
 `hello.v` porte la version du protocole.
+
+## Accusés de réception
+
+- La montre accuse « jusqu'à la séquence N » (`hello.since`, `ack.upTo`) ; le téléphone purge tout ce qui est ≤ N.
+- N n'avance **que** sur un canal ordonné (BLE, Wi-Fi), où le téléphone envoie sa file dans l'ordre : tout ce qui
+  précède N a donc été reçu. Un push APNs ne transporte que quelques éléments choisis et **n'avance jamais N** ;
+  ses séquences sont mémorisées (`pushSeen`) pour ignorer la copie qui arrivera ensuite par BLE/Wi-Fi.
+- Sur un canal ordonné, toute enveloppe authentique fait avancer N, même un doublon ou un type inconnu.
+- Après un échec d'envoi BLE ou une reconnexion, le téléphone renvoie tout ce qui n'est pas accusé.

@@ -18,8 +18,11 @@ final class NotificationService: UNNotificationServiceExtension {
             content.body = "Notification illisible — rejumelez la montre dans Poignet."
             return contentHandler(content)
         }
-        if opened.seq > SharedStorage.highestReceived { SharedStorage.highestReceived = opened.seq }
-        SharedStorage.appendInbox(msg) // l'app le traitera à sa prochaine ouverture (historique, état d'appel)
+        // Déjà livré par Bluetooth ou Wi-Fi (l'app était ouverte) : on remplace sans sonner ni vibrer.
+        let alreadyDelivered = opened.seq <= SharedStorage.highestReceived
+        // Ne pas avancer l'accusé de réception ici (voir WatchLink) : on note seulement la séquence.
+        SharedStorage.notePushSeen(opened.seq)
+        if !alreadyDelivered { SharedStorage.appendInbox(msg) } // traité par l'app à sa prochaine ouverture
 
         switch msg {
         case .notif(let n):
@@ -49,6 +52,7 @@ final class NotificationService: UNNotificationServiceExtension {
             content.title = "Poignet"
             content.body = "Mise à jour reçue"
         }
+        if alreadyDelivered { content.sound = nil; content.interruptionLevel = .passive }
         contentHandler(content)
     }
 

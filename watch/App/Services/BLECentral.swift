@@ -13,12 +13,17 @@ final class BLECentral: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     var onEnvelope: ((Data) -> Void)?
     var onState: ((State) -> Void)?
+    /// Messages montants dont l'envoi a été interrompu (déconnexion, erreur) : à remettre en boîte d'envoi.
+    var onUnsent: (([Msg]) -> Void)?
 
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
     private var rx: CBCharacteristic?
     private let reassembler = Reassembler()
-    private var writeQueue: [Data] = []
+    private var writeQueue: [(msgId: UInt8, chunk: Data, last: Bool)] = []
+    /// Messages en cours d'envoi, dans l'ordre, retirés quand leur dernier fragment est confirmé.
+    private var inFlight: [(msgId: UInt8, msg: Msg)] = []
+    private var current: (msgId: UInt8, last: Bool)?
     private var writing = false
     private var msgId: UInt8 = 0
     private var backoff = Backoff(baseSeconds: 1, maxSeconds: 30)
@@ -39,8 +44,7 @@ final class BLECentral: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         if let p = peripheral { central?.cancelPeripheralConnection(p) }
         peripheral = nil
         rx = nil
-        writeQueue.removeAll()
-        writing = false
+        failPending()
         state = .off
     }
 
@@ -63,11 +67,14 @@ final class BLECentral: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     }
 
     /// Envoie une enveloppe scellée, fragmentée selon la taille d'écriture négociée.
-    func send(_ envelope: Data) -> Bool {
+    /// `carrying` : le message d'origine, rendu par `onUnsent` si l'envoi n'aboutit pas.
+    func send(_ envelope: Data, carrying: Msg?) -> Bool {
         guard isReady, let p = peripheral else { return false }
         msgId &+= 1
         let max = p.maximumWriteValueLength(for: .withoutResponse)
-        writeQueue += Chunker.split(envelope, maxLen: Swift.max(20, max), msgId: msgId)
+        let chunks = Chunker.split(envelope, maxLen: Swift.max(20, max), msgId: msgId)
+        for (i, c) in chunks.enumerated() { writeQueue.append((msgId, c, i == chunks.count - 1)) }
+        if let m = carrying { inFlight.append((msgId, m)) }
         pump()
         return true
     }
@@ -75,7 +82,18 @@ final class BLECentral: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private func pump() {
         guard !writing, let p = peripheral, let c = rx, !writeQueue.isEmpty else { return }
         writing = true
-        p.writeValue(writeQueue.removeFirst(), for: c, type: .withResponse)
+        let next = writeQueue.removeFirst()
+        current = (next.msgId, next.last)
+        p.writeValue(next.chunk, for: c, type: .withResponse)
+    }
+
+    private func failPending() {
+        let lost = inFlight.map(\.msg)
+        inFlight.removeAll()
+        writeQueue.removeAll()
+        writing = false
+        current = nil
+        if !lost.isEmpty { onUnsent?(lost) }
     }
 
     // MARK: CBCentralManagerDelegate
@@ -101,13 +119,13 @@ final class BLECentral: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         rx = nil
-        writing = false
-        writeQueue.removeAll()
+        failPending()
         peripheral = nil
         retry()
     }
 
     private func retry() {
+        guard wanted else { state = .off; return }
         state = .scanning
         let d = backoff.next()
         DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in self?.scan() }
@@ -141,7 +159,13 @@ final class BLECentral: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
         writing = false
-        if error != nil { writeQueue.removeAll() } // le message incomplet sera ignoré par le téléphone
+        if error != nil {
+            // Le message incomplet sera ignoré par le téléphone ; tout ce qui n'est pas confirmé repart plus tard.
+            failPending()
+            return
+        }
+        if let cur = current, cur.last { inFlight.removeAll { $0.msgId == cur.msgId } }
+        current = nil
         pump()
     }
 }

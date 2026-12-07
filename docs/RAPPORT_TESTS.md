@@ -8,22 +8,22 @@ Commande : `./scripts/test-all.sh` (dernier passage : 0 échec).
 
 ## 1. Tests logiciels exécutés et réussis
 
-### Noyau Kotlin — 36 tests JUnit (module `android/core`)
+### Noyau Kotlin — 37 tests JUnit (module `android/core`)
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
 | CryptoTest | 8 | HKDF (vecteur RFC 5869 n°1), AES-GCM aller-retour, refus si sens/clé/données altérés, Base32, séquences monotones même si l'horloge recule, anti-rejeu, formats QR et code manuel |
 | ProtocolTest | 13 | Codage JSON de tous les messages, tolérance aux types/champs inconnus, file descendante (fusion, acquittement), fragmentation BLE (plusieurs MTU, perte de fragment), lots Wi-Fi, HTTP minimal sur **vraie socket**, refus des requêtes trop grosses, long-polling, JWT APNs et charges push, moteur de liaison de bout en bout avec montre simulée |
-| PolicyTest | 7 | Filtrage des notifications : conversations (seuls les nouveaux messages), dédoublonnage (même contenu, même SMS via deux apps), heures calmes, appels WhatsApp → appel VoIP, identifiants stables, groupes |
+| PolicyTest | 8 | Filtrage des notifications : conversations (seuls les nouveaux messages, jamais vos propres réponses), dédoublonnage (même contenu, même SMS via deux apps), heures calmes, appels WhatsApp → appel VoIP, identifiants stables, groupes |
 | LanIntegrationTest | 6 | Serveur Wi-Fi réel sur socket TCP : hello + réception, purge par acquittement, long-polling (réveil < 5 s), clé incorrecte → 401, rejeu → 401, chemin/corps invalides |
 | VectorsTest / SwiftVectorsTest | 2 | Écriture des vecteurs pour Swift ; relecture de 13 messages produits par Swift |
 
-### Noyau Swift — 11 tests XCTest (paquet `watch/PoignetCore`, sous Linux avec swift-crypto)
+### Noyau Swift — 12 tests XCTest (paquet `watch/PoignetCore`, sous Linux avec swift-crypto)
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
 | InteropTests | 5 | Dérivation de clés, formats de jumelage, enveloppes, fragments et messages **identiques octet par octet** aux vecteurs Kotlin |
-| CoreTests | 4 | Altérations détectées, aller-retour des messages, anti-doublon multi-canal et boîte d'envoi de `WatchLink`, temporisation |
+| CoreTests | 5 | Altérations détectées, aller-retour des messages, anti-doublon multi-canal et boîte d'envoi de `WatchLink`, accusés de réception (push vs canaux ordonnés), temporisation |
 | SwiftVectorWriter | 1 | Production des vecteurs relus par Kotlin |
 | LiveLanTests | 1 | **Échange réel** : client Swift (`WatchLink` + `URLSession`) ↔ serveur Kotlin (`LanHttpServer`) sur socket ; réception notification + appel, rejet du doublon, envoi `callcmd` + `dismiss`, purge |
 
@@ -35,7 +35,7 @@ Commande : `./scripts/test-all.sh` (dernier passage : 0 échec).
 ### Application montre
 - Analyse syntaxique Swift (`swiftc -parse`) de tous les fichiers de l'app et de l'extension : **réussie**.
 - La logique protocolaire qu'elle utilise (PoignetCore) est testée ci-dessus.
-- **Non compilée** : SwiftUI, WatchKit, Core Bluetooth, HealthKit et UserNotifications n'existent pas sous Linux. Des erreurs de typage restent possibles ; le premier `build-watch.sh` sur Mac les révélera.
+- **Non compilée ici** : SwiftUI, WatchKit, Core Bluetooth, HealthKit et UserNotifications n'existent pas sous Linux. Des erreurs de typage restent possibles. Le workflow `.github/workflows/build.yml` compile l'app sur un Mac GitHub Actions dès que le dépôt est poussé sur GitHub ; sinon `build-watch.sh` sur un Mac.
 
 ## 2. Tests nécessitant du matériel réel — NON effectués
 

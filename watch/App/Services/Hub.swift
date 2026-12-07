@@ -54,6 +54,8 @@ final class Hub: ObservableObject {
         status = store.load(PhoneStatus.self, "status")
         ble.onState = { [weak self] s in Task { @MainActor in self?.bleChanged(s) } }
         ble.onEnvelope = { [weak self] d in Task { @MainActor in self?.receive(d, via: .ble) } }
+        // Messages montants coupés par une déconnexion BLE : remis dans la boîte d'envoi.
+        ble.onUnsent = { [weak self] msgs in Task { @MainActor in self?.link?.requeue(msgs); self?.persistLink() } }
         rebuildLink()
     }
 
@@ -75,32 +77,40 @@ final class Hub: ObservableObject {
 
     func unpair() {
         stop()
+        link = nil
         SharedStorage.deleteMaster()
-        SharedStorage.defaults.removeObject(forKey: "confirmed")
-        SharedStorage.highestReceived = 0
-        SharedStorage.lanAddresses = []
-        notifications = []; contacts = []; events = []; callLog = []
+        SharedStorage.resetLinkState()
+        notifications = []; contacts = []; events = []; callLog = []; call = nil
+        status = nil; weather = nil; nextAlarm = nil; phoneName = ""; lastContact = nil; channel = .none
         store.clear()
+        Notifier.remove(["alarm"])
         paired = false
         pairing = nil
-        link = nil
     }
 
     private func rebuildLink() {
         guard let keys = SharedStorage.keys else { link = nil; return }
         let outbox = (SharedStorage.defaults.array(forKey: "outbox") as? [Data] ?? []).compactMap { MsgCodec.decode($0) }
-        link = WatchLink(keys: keys, highestReceived: SharedStorage.highestReceived, lastSentSeq: SharedStorage.lastSentSeq, outbox: outbox)
+        link = WatchLink(keys: keys, highestReceived: SharedStorage.highestReceived, lastSentSeq: SharedStorage.lastSentSeq,
+                         outbox: outbox, seen: SharedStorage.pushSeen)
     }
 
     // MARK: Cycle de vie
 
     func start() {
-        // L'extension de notifications a pu recevoir des messages : on reprend sa séquence.
-        if SharedStorage.highestReceived > (link?.highestReceived ?? 0) { rebuildLink() }
-        guard link != nil else { return }
-        for m in SharedStorage.drainInbox() { apply(m, via: .push) }
+        if link == nil { rebuildLink() }
+        guard let link else { return }
+        // Séquences reçues entre-temps par l'extension : ne pas les re-notifier quand elles arrivent par Wi-Fi/BLE.
+        link.guardian.preload(SharedStorage.pushSeen)
+        absorbInbox()
         ble.start()
         startLanLoop()
+    }
+
+    /// Messages déchiffrés par l'extension de notifications pendant que l'app était fermée.
+    func absorbInbox() {
+        link?.guardian.preload(SharedStorage.pushSeen)
+        for m in SharedStorage.drainInbox() { apply(m, via: .push) }
     }
 
     func stop() {
@@ -112,8 +122,16 @@ final class Hub: ObservableObject {
 
     func setActive(_ active: Bool) {
         isActive = active
-        if active { start() } else { stop(); channel = .none }
+        if active {
+            start()
+            // Santé : envoi incrémental une fois la liaison établie.
+            Task { try? await Task.sleep(nanoseconds: 8_000_000_000); await HealthSync.shared.syncIfEnabled() }
+        } else {
+            stop(); channel = .none; stopRinging()
+        }
     }
+
+    var isLinked: Bool { channel != .none }
 
     // MARK: Envoi
 
@@ -127,7 +145,7 @@ final class Hub: ObservableObject {
         guard let link else { return }
         if ble.isReady {
             let msgs = link.drainOutbox()
-            for (i, m) in msgs.enumerated() where !ble.send(link.seal(m)) {
+            for (i, m) in msgs.enumerated() where !ble.send(link.seal(m), carrying: m) {
                 link.requeue(Array(msgs[i...]))
                 break
             }
@@ -162,7 +180,7 @@ final class Hub: ObservableObject {
             channel = .ble
             guard let link else { return }
             var h = hello(); h.since = link.highestReceived
-            _ = ble.send(link.seal(.hello(h)))
+            _ = ble.send(link.seal(.hello(h)), carrying: nil)
             flush()
             note("Bluetooth connecté")
         } else if channel == .ble {
@@ -219,15 +237,23 @@ final class Hub: ObservableObject {
     // MARK: Réception
 
     private func receive(_ envelope: Data, via: LinkTransport) {
-        guard let link, let r = link.receive(envelope) else { return }
+        guard let link else { return }
+        let before = link.highestReceived
+        guard let r = link.receive(envelope) else {
+            // Doublon ou type inconnu : on accuse quand même pour que le téléphone purge sa file.
+            if via == .ble, link.highestReceived > before { _ = ble.send(link.seal(.ack(Ack(upTo: link.highestReceived))), carrying: nil) }
+            persistLink()
+            return
+        }
         apply(r.msg, via: via)
-        if via == .ble { _ = ble.send(link.seal(.ack(Ack(upTo: link.highestReceived)))) }
+        if via == .ble { _ = ble.send(link.seal(.ack(Ack(upTo: link.highestReceived))), carrying: nil) }
         persistLink()
     }
 
     /// Message reçu par push (extension ou app réveillée).
     func receivePush(_ userInfo: [AnyHashable: Any]) {
-        guard let link, let e = userInfo["e"] as? String, let d = B64URL.decode(e), let r = link.receive(d) else { return }
+        guard let link, let e = userInfo["e"] as? String, let d = B64URL.decode(e), let r = link.receive(d, ordered: false) else { return }
+        SharedStorage.notePushSeen(r.seq)
         apply(r.msg, via: .push)
         persistLink()
     }
@@ -244,10 +270,7 @@ final class Hub: ObservableObject {
             notifications.insert(n, at: 0)
             if notifications.count > 100 { notifications.removeLast(notifications.count - 100) }
             store.save(notifications, "notifs")
-            if via != .push {
-                Notifier.present(n)
-                if isActive && n.silent != true { WKInterfaceDevice.current().play(.notification) }
-            }
+            if via != .push { Notifier.present(n) } // son/vibration : gérés par le système (bannière)
         case .remove(let r):
             notifications.removeAll { $0.id == r.id }
             store.save(notifications, "notifs")
@@ -264,6 +287,7 @@ final class Hub: ObservableObject {
         case .calllog(let l):
             callLog = l.items; store.save(l.items, "calllog")
         case .contacts(let c):
+            if c.part == 0 { contactParts = [:] } // nouvelle synchronisation
             contactParts[c.part] = c.items
             if contactParts.count == c.of {
                 contacts = (0..<c.of).flatMap { contactParts[$0] ?? [] }
@@ -296,7 +320,10 @@ final class Hub: ObservableObject {
 
     private func handleCall(_ c: CallEvent, via: LinkTransport) {
         switch c.state {
-        case "ringing", "active", "dialing":
+        case "ringing", "active", "dialing", "held":
+            // Un état reçu par push et traité tard (app ouverte bien après) peut être périmé.
+            if via == .push, c.state == "ringing", let t = c.since, t > 0,
+               Date().timeIntervalSince1970 * 1000 - Double(t) > 120_000 { return }
             call = c
             if c.state == "ringing" {
                 if via != .push { Notifier.presentCall(c) }

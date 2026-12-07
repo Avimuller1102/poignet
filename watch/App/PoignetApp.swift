@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCent
         let info = notification.request.content.userInfo
         await MainActor.run {
             if info["e"] != nil { Hub.shared.receivePush(info) }
+            Hub.shared.absorbInbox() // contenu déjà déchiffré par l'extension
         }
         // Appel entrant app ouverte : l'écran d'appel plein écran remplace la bannière.
         if (info["kind"] as? String) == "call", await MainActor.run(body: { Hub.shared.call != nil }) { return [] }

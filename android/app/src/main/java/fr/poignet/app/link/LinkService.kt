@@ -110,6 +110,9 @@ class LinkService : LifecycleService() {
     private var lastLan = emptyList<String>()
     private var forwardedToday = 0
     private var pushesToday = 0
+    /** Messages montants traités un par un, dans l'ordre d'arrivée (ex. « répondre » puis « effacer »). */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val uplink = Dispatchers.IO.limitedParallelism(1)
 
     override fun onCreate() {
         super.onCreate()
@@ -128,7 +131,7 @@ class LinkService : LifecycleService() {
         engine = LinkEngine(
             PairKeys(master),
             upGuard = ReplayGuard().apply { restore(store.highestUplinkSeq) },
-            onMessage = { m, via -> lifecycleScope.launch(Dispatchers.IO) { onMessage(m, via) } },
+            onMessage = { m, via -> lifecycleScope.launch(uplink) { onMessage(m, via) } },
             onRejected = { why, via -> Journal.w("liaison", "${via.label} : $why") },
         )
         startTransports()
@@ -165,10 +168,18 @@ class LinkService : LifecycleService() {
         val f = store.features.value
         if (f.ble) {
             if (Build.VERSION.SDK_INT < 31 || (has(Manifest.permission.BLUETOOTH_ADVERTISE) && has(Manifest.permission.BLUETOOTH_CONNECT))) {
-                ble = BleServer(this, { env -> engine?.handleUplink(env, Transport.BLE) }) { connected, subscribed ->
-                    if (connected && subscribed) pumpBle()
-                    publish()
-                }.also { if (!it.start()) Journal.w("ble", "BLE indisponible (Bluetooth désactivé ?)") }
+                ble = BleServer(
+                    this,
+                    onMessage = { env -> engine?.handleUplink(env, Transport.BLE) },
+                    onLinkChange = { connected, subscribed ->
+                        // Nouvelle liaison : tout ce qui n'est pas accusé repart (la montre ignore les doublons).
+                        if (!connected || !subscribed) bleSentUpTo.set(0)
+                        if (connected && subscribed) pumpBle()
+                        publish()
+                    },
+                    // Posté sur le fil principal : évite un interblocage entre les verrous du serveur BLE et du service.
+                    onSendFailed = { main.post { bleSentUpTo.set(0); pumpBle() } },
+                ).also { if (!it.start()) Journal.w("ble", "BLE indisponible (Bluetooth désactivé ?)") }
             } else Journal.w("ble", "autorisations Bluetooth manquantes")
         }
         if (f.lan) lan.start()
@@ -244,7 +255,9 @@ class LinkService : LifecycleService() {
             tick++
             if (store.features.value.lan && !lan.isRunning) lan.start()
             if (store.features.value.ble && ble == null) startTransports()
-            if (tick % 30 == 0 && store.features.value.weather) DataSync.weather(this)?.let { deliverInternal(it) }
+            if (tick % 30 == 0 && store.features.value.weather) {
+                lifecycleScope.launch(Dispatchers.IO) { DataSync.weather(this@LinkService)?.let { deliverInternal(it) } } // réseau : hors fil principal
+            }
             store.highestUplinkSeq = engine?.highestUplinkSeq ?: 0
             publish()
         }
@@ -261,12 +274,13 @@ class LinkService : LifecycleService() {
 
     private fun isLive(): Boolean = ble?.isReady == true || lan.activeWaiters.get() > 0
 
-    fun deliverInternal(msg: Msg) {
+    /** [allowPush] = false pour les réponses à la montre elle-même (elle est joignable, inutile de la réveiller). */
+    fun deliverInternal(msg: Msg, allowPush: Boolean = true) {
         val e = engine ?: return
         if (msg is Notif) forwardedToday++
         val item = e.enqueue(msg) ?: return publish()
         if (ble?.isReady == true) pumpBle()
-        if (!store.features.value.push || !pushWorthy(msg)) return publish()
+        if (!allowPush || !store.features.value.push || !pushWorthy(msg)) return publish()
         lifecycleScope.launch(Dispatchers.IO) {
             // Laisse d'abord une chance aux liaisons directes ; push si rien n'a été accusé.
             delay(if (isLive()) 4000 else 400)
@@ -350,7 +364,7 @@ class LinkService : LifecycleService() {
         }
         if (via == Transport.BLE) bleSentUpTo.set(h.since)
         val ctx = this
-        deliverInternal(welcome())
+        deliverInternal(welcome(), allowPush = false)
         deliverInternal(SyncIds(NotificationBridge.instance?.activeIds() ?: emptyList()))
         deliverInternal(DataSync.status(ctx).also { lastStatus = it })
         media?.let { deliverInternal(it.current()) }
@@ -378,7 +392,9 @@ class LinkService : LifecycleService() {
         if (what == "status" || what == "all") deliverInternal(DataSync.status(this))
         if (what == "cal" || what == "all") DataSync.calendar(this)?.let { deliverInternal(it) }
         if (what == "contacts" || what == "all") DataSync.contacts(this).forEach { deliverInternal(it) }
-        if (what == "weather" || what == "all") if (store.features.value.weather) DataSync.weather(this)?.let { deliverInternal(it) }
+        if ((what == "weather" || what == "all") && store.features.value.weather) {
+            lifecycleScope.launch(Dispatchers.IO) { DataSync.weather(this@LinkService)?.let { deliverInternal(it) } } // ne bloque pas la file montante
+        }
         if (what == "media" || what == "all") media?.let { deliverInternal(it.current()) }
     }
 

@@ -75,6 +75,10 @@ class ApnsSender(private val store: Store) {
                 return@repeat
             }
             lastResult = r
+            if (r.status == 410) {
+                // L'app montre a été désinstallée ou réinstallée : jeton périmé. La montre en renverra un à sa prochaine ouverture.
+                store.updateWatch { it.copy(apnsToken = "") }
+            }
             if (r.ok) Journal.d("apns", "push ${req.pushType} envoyé")
             else Journal.w("apns", "échec push ${r.status} : ${ApnsPayloads.humanReason(r.reason)}")
             return r

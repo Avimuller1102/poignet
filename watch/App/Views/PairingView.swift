@@ -7,6 +7,7 @@ import PoignetCore
 struct PairingView: View {
     @EnvironmentObject var hub: Hub
     @State private var showCode = false
+    @State private var manualIP = SharedStorage.manualAddress
 
     var body: some View {
         ScrollView {
@@ -25,6 +26,13 @@ struct PairingView: View {
                     Text("Il doit être identique sur le téléphone.").font(.caption2).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     LinkBadge()
+                    // Si le Bluetooth ne trouve pas le téléphone : son adresse Wi-Fi (affichée dans Poignet › Diagnostic).
+                    TextField("IP du téléphone (facultatif)", text: $manualIP)
+                        .font(.caption2)
+                        .onSubmit {
+                            SharedStorage.manualAddress = manualIP.trimmingCharacters(in: .whitespaces)
+                            hub.stop(); hub.start()
+                        }
                 } else {
                     Image(systemName: "applewatch.radiowaves.left.and.right").font(.largeTitle)
                     Text("Relier cette montre à votre téléphone Android").multilineTextAlignment(.center)

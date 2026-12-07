@@ -1,0 +1,45 @@
+# Intégration continue gratuite (GitHub Actions) : compile ce qui ne peut pas l'être sans Mac.
+#  - android : tests du noyau Kotlin + APK debug (artefact téléchargeable)
+#  - watch   : tests Swift + compilation de l'app watchOS (simulateur, sans signature) sur macOS
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: android-actions/setup-android@v3
+      - name: Tests et APK
+        working-directory: android
+        run: ./gradlew --no-daemon :core:test :app:assembleDebug :app:lintDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Poignet-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  watch:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests du noyau Swift (vecteurs Kotlin)
+        working-directory: watch/PoignetCore
+        run: swift test
+      - name: Projet Xcode
+        working-directory: watch
+        run: |
+          brew install xcodegen
+          cp Local.xcconfig.example Local.xcconfig
+          xcodegen generate
+          xcodegen generate --spec project-free.yml --project build-free
+      - name: Compilation app montre (compte payant)
+        working-directory: watch
+        run: xcodebuild -project Poignet.xcodeproj -scheme Poignet -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Compilation app montre (compte gratuit)
+        working-directory: watch
+        run: xcodebuild -project build-free/Poignet.xcodeproj -scheme Poignet -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO build

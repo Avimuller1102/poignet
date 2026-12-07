@@ -23,6 +23,8 @@ data class NotificationInput(
     val isMediaStyle: Boolean = false,
     val isCallStyle: Boolean = false,
     val actions: List<ActionInput> = emptyList(),
+    /** Nom de l'utilisateur dans un MessagingStyle (ses propres messages ne sont pas renvoyés au poignet). */
+    val selfName: String = "",
 )
 
 data class StyledMessage(val sender: String, val text: String, val time: Long)
@@ -131,9 +133,15 @@ class NotificationPolicy(private val clock: () -> Long = System::currentTimeMill
         val title: String
         if (n.messages.isNotEmpty()) {
             val since = lastMessageTime[n.key] ?: 0L
-            val fresh = n.messages.filter { it.time > since }
-            if (fresh.isEmpty()) return Decision.Skip("mise à jour sans nouveau message")
-            lastMessageTime[n.key] = fresh.maxOf { it.time }
+            val newer = n.messages.filter { it.time > since }
+            if (newer.isEmpty()) return Decision.Skip("mise à jour sans nouveau message")
+            lastMessageTime[n.key] = newer.maxOf { it.time }
+            // MessagingStyle : un expéditeur absent désigne l'utilisateur (sauf si l'app n'indique jamais d'expéditeur).
+            val appUsesSenders = n.messages.any { it.sender.isNotBlank() }
+            val fresh = newer.filterNot { m ->
+                (appUsesSenders && m.sender.isBlank()) || (n.selfName.isNotBlank() && m.sender == n.selfName)
+            }
+            if (fresh.isEmpty()) return Decision.Skip("votre propre message (réponse envoyée)")
             val group = n.conversationTitle.isNotBlank()
             body = fresh.takeLast(5).joinToString("\n") { if (group) "${it.sender} : ${it.text}" else it.text }
             title = n.conversationTitle.ifBlank { fresh.last().sender.ifBlank { n.title } }
@@ -196,7 +204,8 @@ class NotificationPolicy(private val clock: () -> Long = System::currentTimeMill
     companion object {
         /** Valeurs de Notification.Action.SEMANTIC_ACTION_* utiles. */
         const val SEMANTIC_CALL = 10
-        const val SEMANTIC_DECLINE = 11 // non officiel : renseigné par l'appelant après analyse
+        /** Android n'a pas d'action sémantique « refuser » : valeur jamais émise, le refus est reconnu au libellé. */
+        const val SEMANTIC_DECLINE = -1
         const val SEMANTIC_REPLY = 1
 
         fun inQuietHours(p: PolicyPrefs, minute: Int): Boolean {

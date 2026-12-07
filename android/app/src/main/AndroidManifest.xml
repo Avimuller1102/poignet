@@ -56,6 +56,11 @@
     <uses-permission android:name="android.permission.health.WRITE_RESTING_HEART_RATE" />
 
     <queries>
+        <!-- Android 11+ : sans cela, le nom des applications (WhatsApp, Gmail…) serait remplacé par leur identifiant technique -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <package android:name="com.google.android.apps.healthdata" />
         <intent>
             <action android:name="android.media.browse.MediaBrowserService" />

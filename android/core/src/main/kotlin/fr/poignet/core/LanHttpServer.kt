@@ -17,7 +17,7 @@ class LanHttpServer(
     private val maxWaitMs: Long = 25_000L,
 ) {
     private var socket: ServerSocket? = null
-    private val pool = Executors.newFixedThreadPool(4) { r -> Thread(r, "poignet-lan-w").apply { isDaemon = true } }
+    private val pool = Executors.newFixedThreadPool(8) { r -> Thread(r, "poignet-lan-w").apply { isDaemon = true } }
     val activeWaiters = AtomicInteger(0)
     @Volatile var lastRequestAt = 0L
         private set

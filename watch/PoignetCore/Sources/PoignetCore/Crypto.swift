@@ -168,6 +168,15 @@ public final class ReplayGuard {
         return true
     }
 
+    /// Marque des séquences comme déjà reçues (ex. reçues par push via l'extension de notifications).
+    public func preload(_ seqs: [UInt64]) {
+        lock.lock(); defer { lock.unlock() }
+        for q in seqs where q != 0 && !seenSet.contains(q) {
+            seen.append(q); seenSet.insert(q)
+            if seen.count > memory { seenSet.remove(seen.removeFirst()) }
+        }
+    }
+
     /// Restaure la plus haute séquence vue (persistée entre deux lancements).
     public func restore(highest h: UInt64) {
         lock.lock(); defer { lock.unlock() }

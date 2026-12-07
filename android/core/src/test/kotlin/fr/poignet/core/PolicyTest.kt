@@ -5,6 +5,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PolicyTest {
+    @Test
+    fun ownRepliesAreNotForwarded() {
+        val p = NotificationPolicy { 1_000_000 }
+        val prefs = PolicyPrefs(silentWhenPhoneInUse = false)
+        val base = NotificationInput(key = "k-self", pkg = "com.whatsapp", appLabel = "WhatsApp", selfName = "Moi",
+            messages = listOf(StyledMessage("Léa", "Tu viens ?", 1)))
+        assertTrue(p.decide(base, prefs, 600, false) is Decision.Forward)
+        // La réponse envoyée depuis la montre réapparaît dans la conversation : pas de nouvelle alerte.
+        val afterReply = base.copy(messages = base.messages + StyledMessage("", "J'arrive", 2))
+        assertTrue(p.decide(afterReply, prefs, 600, false) is Decision.Skip)
+        val named = base.copy(messages = afterReply.messages + StyledMessage("Moi", "Dans 5 min", 3))
+        assertTrue(p.decide(named, prefs, 600, false) is Decision.Skip)
+        val answer = named.copy(messages = named.messages + StyledMessage("Léa", "Ok !", 4))
+        val d = p.decide(answer, prefs, 600, false)
+        assertTrue(d.toString(), d is Decision.Forward && d.notif.body == "Ok !")
+    }
+
     private var now = 10_000_000L
     private val policy = NotificationPolicy { now }
     private val prefs = PolicyPrefs()

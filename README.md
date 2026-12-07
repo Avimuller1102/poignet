@@ -36,7 +36,7 @@ agenda, contacts, batterie, recherche du téléphone, météo, appareil photo, s
 
 - [Guide d'installation](docs/GUIDE_INSTALLATION.md)
 - [Architecture](docs/ARCHITECTURE.md) · [Protocole](docs/PROTOCOLE.md)
-- [Audit des projets existants](docs/AUDIT.md)
+- [Audit des projets existants](docs/AUDIT.md) · [Audit du code et corrections](docs/AUDIT_CODE.md)
 - [Compatibilité](docs/COMPATIBILITE.md) · [Limitations](docs/LIMITATIONS.md)
 - [Rapport de tests](docs/RAPPORT_TESTS.md) · [Licences](docs/LICENCES.md)
 
@@ -57,5 +57,8 @@ Aucune fonctionnalité n'a encore été testée sur une vraie Apple Watch : voir
 ./scripts/build-android.sh     # APK release signé -> dist/
 ./scripts/build-watch.sh       # sur Mac : projet Xcode + compilation de l'app montre
 ```
+
+Sans Mac : poussez le dépôt sur GitHub, le workflow `build` compile l'app montre sur un Mac de GitHub Actions
+(gratuit pour un dépôt public ou dans le quota gratuit d'un dépôt privé) et fournit l'APK en artefact.
 
 Licence : MIT. Code tiers : voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

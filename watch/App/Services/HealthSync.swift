@@ -39,7 +39,8 @@ final class HealthSync: ObservableObject {
     }
 
     func syncIfEnabled() async {
-        guard enabled else { return }
+        // Seulement liaison établie : sinon les lots s'accumuleraient dans la boîte d'envoi (et les ancres avanceraient).
+        guard enabled, Hub.shared.isLinked else { return }
         var batch: [HealthSample] = []
         for (id, key, unit) in quantities {
             guard let t = HKObjectType.quantityType(forIdentifier: id) else { continue }

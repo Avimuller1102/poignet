@@ -34,6 +34,8 @@ class BleServer(
     private val ctx: Context,
     private val onMessage: (ByteArray) -> Unit,
     private val onLinkChange: (connected: Boolean, subscribed: Boolean) -> Unit,
+    /** Des fragments n'ont pas pu partir : les messages correspondants doivent être renvoyés. */
+    private val onSendFailed: () -> Unit = {},
 ) {
     companion object {
         val SERVICE: UUID = UUID.fromString("8a3f0001-5c1e-4b7d-9a2e-706f69676e74")
@@ -49,6 +51,8 @@ class BleServer(
     @Volatile var subscribed = false
         private set
     private var mtu = 23
+    /** MTU négocié par appareil (la négociation précède l'abonnement). */
+    private val mtuByAddress = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val reassembler = Reassembler()
     private val outChunks = ConcurrentLinkedQueue<ByteArray>()
     @Volatile private var inFlight = false
@@ -144,19 +148,21 @@ class BleServer(
         }
         if (!ok) {
             inFlight = false
-            Journal.w("ble", "échec d'indication, file vidée")
+            Journal.w("ble", "échec d'indication, renvoi des messages non accusés")
             outChunks.clear()
+            onSendFailed()
         }
     }
 
     private val callback = object : BluetoothGattServerCallback() {
         override fun onConnectionStateChange(dev: BluetoothDevice, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                device = dev
-                mtu = 23
-                Journal.i("ble", "montre connectée en BLE")
-                onLinkChange(true, false)
-            } else if (newState == BluetoothProfile.STATE_DISCONNECTED && dev.address == device?.address) {
+                // N'importe quel appareil à proximité peut se connecter à une annonce BLE : la montre n'est
+                // retenue qu'au moment où elle s'abonne aux indications (voir onDescriptorWriteRequest).
+                Journal.d("ble", "connexion BLE entrante")
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                mtuByAddress.remove(dev.address)
+                if (dev.address != device?.address) return
                 device = null
                 subscribed = false
                 inFlight = false
@@ -169,6 +175,8 @@ class BleServer(
         }
 
         override fun onMtuChanged(dev: BluetoothDevice, newMtu: Int) {
+            mtuByAddress[dev.address] = newMtu
+            if (device != null && dev.address != device?.address) return
             mtu = newMtu
             Journal.d("ble", "MTU = $newMtu")
         }
@@ -178,8 +186,16 @@ class BleServer(
             preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray?,
         ) {
             if (descriptor.uuid == CCCD) {
-                subscribed = value != null && value.isNotEmpty() && value[0].toInt() != 0
-                device = dev
+                val on = value != null && value.isNotEmpty() && value[0].toInt() != 0
+                if (on) {
+                    if (device?.address != dev.address) { mtu = mtuByAddress[dev.address] ?: 23; outChunks.clear(); inFlight = false }
+                    device = dev
+                    Journal.i("ble", "montre connectée en BLE")
+                } else if (dev.address != device?.address) {
+                    if (responseNeeded) server?.sendResponse(dev, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
+                    return
+                }
+                subscribed = on
                 onLinkChange(true, subscribed)
             }
             if (responseNeeded) server?.sendResponse(dev, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
@@ -199,7 +215,12 @@ class BleServer(
 
         override fun onNotificationSent(dev: BluetoothDevice, status: Int) {
             inFlight = false
-            if (status != BluetoothGatt.GATT_SUCCESS) Journal.w("ble", "indication non confirmée ($status)")
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                Journal.w("ble", "indication non confirmée ($status)")
+                outChunks.clear()
+                onSendFailed()
+                return
+            }
             pump()
         }
     }

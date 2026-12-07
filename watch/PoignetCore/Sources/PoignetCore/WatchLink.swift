@@ -6,7 +6,9 @@ public enum LinkTransport: String, Codable { case ble, lan, push, test }
 /**
  Cœur de session côté montre, indépendant des transports (BLE, HTTP local, push APNs) :
   - ouvre les enveloppes descendantes, ignore les doublons (le même élément peut arriver par BLE et par push) ;
-  - mémorise la plus haute séquence reçue pour l'accuser (`hello.since` / `ack`) ;
+  - mémorise la plus haute séquence reçue PAR UN CANAL ORDONNÉ (BLE, Wi-Fi) pour l'accuser (`hello.since` / `ack`).
+    Un push APNs n'avance jamais l'accusé : il ne transporte que quelques éléments choisis, et accuser sa
+    séquence ferait oublier au téléphone les éléments plus anciens pas encore livrés (agenda, contacts…) ;
   - tient une boîte d'envoi montante persistable : actions, réponses et refus d'appel ne sont jamais perdus
     si le téléphone est momentanément injoignable.
  */
@@ -19,10 +21,11 @@ public final class WatchLink {
     public private(set) var highestReceived: UInt64 = 0
     public var maxOutbox = 200
 
-    public init(keys: PairKeys, highestReceived: UInt64 = 0, lastSentSeq: UInt64 = 0, outbox: [Msg] = []) {
+    public init(keys: PairKeys, highestReceived: UInt64 = 0, lastSentSeq: UInt64 = 0, outbox: [Msg] = [], seen: [UInt64] = []) {
         self.keys = keys
         self.guardian = ReplayGuard()
         self.guardian.restore(highest: highestReceived)
+        self.guardian.preload(seen)
         self.highestReceived = highestReceived
         self.seq = SeqGenerator(initial: lastSentSeq)
         self.outbox = outbox
@@ -30,13 +33,18 @@ public final class WatchLink {
 
     public var lastSentSeq: UInt64 { seq.current }
 
-    /// Ouvre une enveloppe descendante ; nil si invalide ou déjà reçue.
-    public func receive(_ envelope: Data) -> (seq: UInt64, msg: Msg)? {
-        guard let o = Envelope.open(keys, expected: .phoneToWatch, envelope), guardian.accept(o.seq),
-              let m = MsgCodec.decode(o.plaintext) else { return nil }
-        lock.lock()
-        if o.seq > highestReceived { highestReceived = o.seq }
-        lock.unlock()
+    /// Ouvre une enveloppe descendante ; nil si invalide, déjà reçue ou illisible.
+    /// `ordered` : vrai pour BLE et Wi-Fi (le téléphone y envoie sa file dans l'ordre), faux pour un push.
+    /// Sur un canal ordonné, toute enveloppe authentique fait avancer l'accusé, même un doublon (déjà reçu
+    /// par push) ou un type inconnu : sinon le téléphone la renverrait indéfiniment.
+    public func receive(_ envelope: Data, ordered: Bool = true) -> (seq: UInt64, msg: Msg)? {
+        guard let o = Envelope.open(keys, expected: .phoneToWatch, envelope) else { return nil }
+        if ordered {
+            lock.lock()
+            if o.seq > highestReceived { highestReceived = o.seq }
+            lock.unlock()
+        }
+        guard guardian.accept(o.seq), let m = MsgCodec.decode(o.plaintext) else { return nil }
         return (o.seq, m)
     }
 

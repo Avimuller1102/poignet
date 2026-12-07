@@ -123,6 +123,29 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(link.outbox.count, 1)
     }
 
+    func testPushDoesNotAdvanceAckButDirectReplayDoes() throws {
+        let link = WatchLink(keys: keys)
+        func env(_ seq: UInt64) throws -> Data {
+            try Envelope.seal(keys, .phoneToWatch, seq: seq, plaintext: MsgCodec.encode(.ring(RingState(on: true))))
+        }
+        // Un push (seq 500) arrive avant des éléments plus anciens encore en file sur le téléphone.
+        XCTAssertNotNil(link.receive(try env(500), ordered: false))
+        XCTAssertEqual(link.highestReceived, 0, "un push ne doit pas accuser la file")
+        XCTAssertNotNil(link.receive(try env(300)))
+        XCTAssertEqual(link.highestReceived, 300)
+        // Le même élément 500 revient par Wi-Fi : doublon ignoré, mais accusé pour que le téléphone le purge.
+        XCTAssertNil(link.receive(try env(500)))
+        XCTAssertEqual(link.highestReceived, 500)
+        // Élément d'un type inconnu : ignoré mais accusé.
+        let unknown = try Envelope.seal(keys, .phoneToWatch, seq: 600, plaintext: Data(#"{"t":"futur","x":1}"#.utf8))
+        _ = link.receive(unknown)
+        XCTAssertEqual(link.highestReceived, 600)
+        // Séquences reçues par l'extension, préchargées au lancement suivant.
+        let relaunched = WatchLink(keys: keys, highestReceived: 600, seen: [700])
+        XCTAssertNil(relaunched.receive(try env(700)))
+        XCTAssertEqual(relaunched.highestReceived, 700)
+    }
+
     func testBackoff() {
         var b = Backoff(baseSeconds: 1, maxSeconds: 8)
         XCTAssertEqual((0..<5).map { _ in b.next(random: 0.5) }, [1, 2, 4, 8, 8])

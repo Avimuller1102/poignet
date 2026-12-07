@@ -46,6 +46,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import fr.poignet.app.PoignetApp
 import fr.poignet.app.data.Journal
+import fr.poignet.app.link.LinkService
 import fr.poignet.app.notif.NotificationBridge
 import fr.poignet.core.PairKeys
 import fr.poignet.core.PairingPayload
@@ -161,8 +162,15 @@ private fun PairStep(onPaired: () -> Unit) {
     fun accept(text: String) {
         val p = PairingPayload.parse(text)
         if (p == null) { error = "Code non reconnu. Vérifiez qu'il vient bien de l'app Poignet sur la montre."; return }
+        val changed = store.masterKey?.contentEquals(p.master) != true
         store.masterKey = p.master
         store.updateWatch { it.copy(name = p.watchName) }
+        if (changed) {
+            // Nouvelle clé : on repart d'un anti-rejeu vierge et on (re)démarre le service tout de suite,
+            // pour que la montre confirme le jumelage sans attendre la fin de l'assistant.
+            store.highestUplinkSeq = 0
+            LinkService.restart(ctx)
+        }
         sas = PairKeys(p.master).verificationCode
         error = null
         Journal.i("jumelage", "montre jumelée (identifiant ${PairKeys(p.master).pairId})")

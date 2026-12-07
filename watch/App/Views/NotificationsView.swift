@@ -54,12 +54,13 @@ struct NotificationDetail: View {
 
                 if let r = replyAction {
                     // Dictée, gribouillage, clavier (selon le modèle) et émojis : saisie système watchOS.
-                    TextFieldLink(prompt: Text("Répondre")) { Label("Répondre", systemImage: "arrowshape.turn.up.left.fill") }
-                        onSubmit: { text in
-                            guard !text.isEmpty else { return }
-                            hub.reply(to: n, text: text)
-                            close()
-                        }
+                    TextFieldLink(prompt: Text("Répondre"), label: {
+                        Label("Répondre", systemImage: "arrowshape.turn.up.left.fill")
+                    }, onSubmit: { text in
+                        guard !text.isEmpty else { return }
+                        hub.reply(to: n, text: text)
+                        close()
+                    })
                     ForEach(QuickReplies.list(suggested: r.sugg), id: \.self) { s in
                         Button(s) { hub.reply(to: n, text: s); close() }.font(.footnote)
                     }

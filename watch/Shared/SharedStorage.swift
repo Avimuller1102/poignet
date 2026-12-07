@@ -77,6 +77,25 @@ enum SharedStorage {
         set { defaults.set(String(newValue), forKey: "lastSentSeq") }
     }
 
+    /// Séquences reçues par push (extension ou app réveillée) : préchargées dans l'anti-doublon de l'app,
+    /// sans avancer l'accusé de réception (voir WatchLink).
+    static var pushSeen: [UInt64] {
+        get { (defaults.stringArray(forKey: "pushSeen") ?? []).compactMap { UInt64($0) } }
+        set { defaults.set(newValue.suffix(512).map { String($0) }, forKey: "pushSeen") }
+    }
+
+    static func notePushSeen(_ seq: UInt64) {
+        var l = pushSeen
+        if !l.contains(seq) { l.append(seq); pushSeen = l }
+    }
+
+    /// Efface tout l'état de liaison (dissociation).
+    static func resetLinkState() {
+        for k in ["highestReceived", "lastSentSeq", "pushSeen", "lan", "inbox", "outbox", "calH", "ctH", "confirmed", "phoneName", "lastContact"] {
+            defaults.removeObject(forKey: k)
+        }
+    }
+
     /// Adresses du téléphone sur le réseau local, apprises via Bluetooth, push ou saisie manuelle.
     static var lanAddresses: [String] {
         get { defaults.stringArray(forKey: "lan") ?? [] }
@@ -132,8 +151,14 @@ enum NotificationText {
     /// Index des actions Android utiles aux boutons système (répondre, marquer comme lu).
     static func userInfo(for n: Notif) -> [String: Any] {
         let reply = n.acts?.first(where: { $0.input == true })?.i ?? -1
-        let read = n.acts?.first(where: { $0.l.lowercased().contains("lu") || $0.l.lowercased().contains("read") })?.i ?? -1
+        let read = n.acts?.first(where: { isMarkRead($0.l) })?.i ?? -1
         return ["id": n.id, "kind": "notif", "reply": reply, "read": read]
+    }
+
+    /// « Marquer comme lu », « Lu », « Mark as read »… (mot entier : « Plus » ne doit pas correspondre).
+    static func isMarkRead(_ label: String) -> Bool {
+        let words = label.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
+        return words.contains("lu") || words.contains("read") || words.contains("lus")
     }
 
     static func category(for n: Notif) -> String {
