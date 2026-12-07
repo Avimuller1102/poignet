@@ -35,13 +35,13 @@ Commande : `./scripts/test-all.sh` (dernier passage : 0 échec).
 ### Application montre
 - Analyse syntaxique Swift (`swiftc -parse`) de tous les fichiers de l'app et de l'extension : **réussie**.
 - La logique protocolaire qu'elle utilise (PoignetCore) est testée ci-dessus.
-- **Non compilée ici** : SwiftUI, WatchKit, Core Bluetooth, HealthKit et UserNotifications n'existent pas sous Linux. Des erreurs de typage restent possibles. Le workflow `.github/workflows/build.yml` compile l'app sur un Mac GitHub Actions dès que le dépôt est poussé sur GitHub ; sinon `build-watch.sh` sur un Mac.
+- **Compilée avec succès par Xcode 16.4** (GitHub Actions, macOS, simulateur watchOS, sans signature) : variante compte payant (app + extension de notifications) et variante compte gratuit. Seuls deux avertissements non bloquants (mode Swift 6) subsistent. Compilation pour une vraie montre (signée) : à faire sur un Mac avec votre compte Apple.
 
 ## 2. Tests nécessitant du matériel réel — NON effectués
 
 | Test | Matériel | Statut |
 |---|---|---|
-| Compilation Xcode de l'app montre et de l'extension | Mac + Xcode | **À faire** |
+| Compilation Xcode de l'app montre et de l'extension | Mac + Xcode | **Fait** (GitHub Actions, simulateur) ; compilation signée pour la montre : à faire |
 | Installation sur Apple Watch, affichage du QR, jumelage avec le Galaxy A16 | Montre + iPhone + Mac + A16 | **À faire** |
 | Liaison BLE réelle (connexion, MTU, reconnexion, arrière-plan) | Montre + A16 | **À faire** |
 | Liaison Wi-Fi locale et point d'accès Samsung | Montre + A16 | **À faire** |
