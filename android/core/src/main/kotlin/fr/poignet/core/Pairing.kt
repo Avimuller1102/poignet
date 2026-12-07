@@ -29,7 +29,9 @@ data class PairingPayload(val master: ByteArray, val watchName: String) {
                 val name = parts.getOrNull(2)?.let { runCatching { String(B64.decode(it), Charsets.UTF_8) }.getOrNull() }
                 return PairingPayload(key, name?.takeIf { it.isNotBlank() } ?: "Apple Watch")
             }
+            // Chiffres absents de l'alphabet Base32, souvent tapés à la place de lettres : 0→O, 1→I, 8→B.
             val compact = t.uppercase().filter { it.isLetterOrDigit() }
+                .map { when (it) { '0' -> 'O'; '1' -> 'I'; '8' -> 'B'; else -> it } }.joinToString("")
             if (compact.length == 56) {
                 val key = Base32.decode(compact.substring(0, 52)) ?: return null
                 if (key.size != 32) return null

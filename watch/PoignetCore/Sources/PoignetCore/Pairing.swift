@@ -41,7 +41,10 @@ public struct PairingPayload: Equatable {
             if parts.count > 2, let n = B64URL.decode(parts[2]), let s = String(data: n, encoding: .utf8), !s.isEmpty { name = s }
             return PairingPayload(master: key, watchName: name)
         }
-        let compact = t.uppercased().filter { $0.isLetter || $0.isNumber }
+        // Chiffres absents de l'alphabet Base32, souvent tapés à la place de lettres : 0→O, 1→I, 8→B.
+        let compact = String(t.uppercased().filter { $0.isLetter || $0.isNumber }.map { c -> Character in
+            switch c { case "0": return "O"; case "1": return "I"; case "8": return "B"; default: return c }
+        })
         guard compact.count == 56, let key = Base32.decode(String(compact.prefix(52))), key.count == 32 else { return nil }
         let check = String(Base32.encode(sha256(key).prefix(3)).prefix(4))
         guard check == String(compact.suffix(4)) else { return nil }

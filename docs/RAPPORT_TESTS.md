@@ -8,12 +8,12 @@ Commande : `./scripts/test-all.sh` (dernier passage : 0 échec).
 
 ## 1. Tests logiciels exécutés et réussis
 
-### Noyau Kotlin — 37 tests JUnit (module `android/core`)
+### Noyau Kotlin — 39 tests JUnit (module `android/core`)
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
 | CryptoTest | 8 | HKDF (vecteur RFC 5869 n°1), AES-GCM aller-retour, refus si sens/clé/données altérés, Base32, séquences monotones même si l'horloge recule, anti-rejeu, formats QR et code manuel |
-| ProtocolTest | 13 | Codage JSON de tous les messages, tolérance aux types/champs inconnus, file descendante (fusion, acquittement), fragmentation BLE (plusieurs MTU, perte de fragment), lots Wi-Fi, HTTP minimal sur **vraie socket**, refus des requêtes trop grosses, long-polling, JWT APNs et charges push, moteur de liaison de bout en bout avec montre simulée |
+| ProtocolTest | 15 | Codage JSON de tous les messages, tolérance aux types/champs inconnus, file descendante (fusion, acquittement), fragmentation BLE (plusieurs MTU, perte de fragment), lots Wi-Fi, HTTP minimal sur **vraie socket**, refus des requêtes trop grosses, long-polling, JWT APNs et charges push, moteur de liaison de bout en bout avec montre simulée, numérotation conservée après redémarrage et recul d'horloge, saisie tolérante du code manuel |
 | PolicyTest | 8 | Filtrage des notifications : conversations (seuls les nouveaux messages, jamais vos propres réponses), dédoublonnage (même contenu, même SMS via deux apps), heures calmes, appels WhatsApp → appel VoIP, identifiants stables, groupes |
 | LanIntegrationTest | 6 | Serveur Wi-Fi réel sur socket TCP : hello + réception, purge par acquittement, long-polling (réveil < 5 s), clé incorrecte → 401, rejeu → 401, chemin/corps invalides |
 | VectorsTest / SwiftVectorsTest | 2 | Écriture des vecteurs pour Swift ; relecture de 13 messages produits par Swift |

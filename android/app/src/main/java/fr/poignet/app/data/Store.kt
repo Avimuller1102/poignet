@@ -145,6 +145,11 @@ class Store(ctx: Context) {
         get() = sp.getBoolean("onboarded", false)
         set(v) = sp.edit().putBoolean("onboarded", v).apply()
 
+    /** Dernière séquence téléphone → montre attribuée (survit aux redémarrages du service). */
+    var lastDownlinkSeq: Long
+        get() = sp.getLong("downSeq", 0)
+        set(v) = sp.edit().putLong("downSeq", v).apply()
+
     var highestUplinkSeq: Long
         get() = sp.getLong("upSeq", 0)
         set(v) = sp.edit().putLong("upSeq", v).apply()
@@ -157,7 +162,7 @@ class Store(ctx: Context) {
     val isPaired get() = sp.contains("master")
 
     fun unpair() {
-        sp.edit().remove("master").remove("watch").remove("upSeq").apply()
+        sp.edit().remove("master").remove("watch").remove("upSeq").remove("downSeq").apply()
         _watch.value = WatchInfo()
     }
 }

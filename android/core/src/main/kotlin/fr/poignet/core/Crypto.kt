@@ -156,6 +156,11 @@ object Envelope {
 class SeqGenerator(private val clock: () -> Long = System::currentTimeMillis, initial: Long = 0) {
     private var last = initial
     @Synchronized
+    fun bump(min: Long) {
+        if (min > last) last = min
+    }
+
+    @Synchronized
     fun next(): Long {
         val candidate = clock() * 1000
         last = if (candidate > last) candidate else last + 1

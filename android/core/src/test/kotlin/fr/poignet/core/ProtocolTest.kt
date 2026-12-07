@@ -16,6 +16,25 @@ class ProtocolTest {
     private val keys = PairKeys(ByteArray(32) { (it * 3).toByte() })
 
     @Test
+    fun downlinkSeqSurvivesRestartAndClockGoingBack() {
+        var now = 2_000_000L
+        val q1 = DownlinkQueue(clock = { now })
+        val last = q1.enqueue(Ping())!!.seq
+        now = 1_000_000L // l'horloge recule (correction réseau) puis le service redémarre
+        val q2 = DownlinkQueue(clock = { now }, initialSeq = q1.lastSeq)
+        assertTrue(q2.enqueue(Ping())!!.seq > last)
+        q2.ensureSeqAbove(last + 10_000)
+        assertTrue(q2.enqueue(Ping())!!.seq > last + 10_000)
+    }
+
+    @Test
+    fun manualCodeToleratesConfusableCharacters() {
+        val p = PairingPayload(ByteArray(32) { (it * 5).toByte() }, "Apple Watch")
+        val typed = p.toManualCode().lowercase().replace('o', '0').replace('i', '1').replace('b', '8')
+        assertEquals(p.master.toList(), PairingPayload.parse(typed)!!.master.toList())
+    }
+
+    @Test
     fun messagesRoundTripWithDiscriminator() {
         val msgs: List<Msg> = listOf(
             Notif("id1", "com.whatsapp", "WhatsApp", "Léa", "Salut 👋", 123, "msg", true, null, listOf(NotifAction(0, "Répondre", true, listOf("Oui", "Non")))),

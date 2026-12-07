@@ -45,7 +45,7 @@ class LinkEngine(
             return null
         }
         when (msg) {
-            is Hello -> queue.ack(msg.since)
+            is Hello -> { queue.ack(msg.since); queue.ensureSeqAbove(msg.since) }
             is Ack -> queue.ack(msg.upTo)
             else -> {}
         }

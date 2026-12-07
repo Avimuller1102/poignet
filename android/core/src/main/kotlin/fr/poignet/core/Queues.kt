@@ -11,11 +11,19 @@ class DownlinkQueue(
     private val clock: () -> Long = System::currentTimeMillis,
     private val maxItems: Int = 500,
     private val maxAgeMs: Long = 24L * 3600 * 1000,
+    /** Dernière séquence émise avant un redémarrage : les nouvelles restent supérieures même si l'horloge a reculé. */
+    initialSeq: Long = 0,
 ) {
     data class Item(val seq: Long, val key: String, val msg: Msg, val createdAt: Long)
 
     private val items = ArrayList<Item>()
-    private val seqGen = SeqGenerator(clock)
+    private val seqGen = SeqGenerator(clock, initialSeq)
+
+    /** Dernière séquence attribuée (à persister). */
+    val lastSeq: Long get() = seqGen.current
+
+    /** Garantit que les prochaines séquences dépassent [seq] (ex. accusé de la montre plus élevé que prévu). */
+    fun ensureSeqAbove(seq: Long) = seqGen.bump(seq)
 
     @get:Synchronized
     val size get() = items.size

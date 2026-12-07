@@ -58,3 +58,15 @@ Vérifications faites dans cette passe :
 - La bibliothèque QR de la montre (`swift-qrcode-generator` 2.0.2) existe bien dans cette version. Elle a été compilée et exécutée sous Linux avec le code exact de l'écran de jumelage : QR de version 5 (37 × 37 modules), lisible sur l'écran de la montre.
 - Les fichiers XcodeGen (`project.yml`, `project-free.yml`) sont analysés comme YAML valide, avec les capacités attendues.
 - Toutes les sources de l'app montre passent l'analyse syntaxique Swift.
+
+## Troisième passe
+
+| # | Problème | Correction | Test |
+|---|---|---|---|
+| 30 | Après un redémarrage du service, si l'horloge du téléphone avait reculé (correction automatique de l'heure), les nouveaux messages pouvaient recevoir des numéros inférieurs à ceux déjà accusés par la montre, et être purgés sans livraison | Dernier numéro attribué conservé entre redémarrages ; un accusé de la montre plus élevé relève aussi le compteur | `downlinkSeqSurvivesRestartAndClockGoingBack` |
+| 31 | Saisie manuelle du code de jumelage : taper « 0 » pour « O », « 1 » pour « I » ou « 8 » pour « B » faisait échouer le code | Ces chiffres, absents de l'alphabet du code, sont corrigés automatiquement (Kotlin et Swift) | `manualCodeToleratesConfusableCharacters` |
+| 32 | Guide : pas d'explication pour avoir Internet sur la montre en déplacement | Nouvelle étape 6 (point d'accès du téléphone, pourquoi pas le Bluetooth, automatisation) | — |
+
+Relus sans anomalie bloquante : cryptographie et enveloppes (Kotlin, Swift), fragmentation BLE et lots Wi-Fi,
+format de jumelage, journal (aucun contenu de message), diagnostic, assistant de premier lancement, scanner QR,
+télécommande photo.

@@ -130,6 +130,7 @@ class LinkService : LifecycleService() {
         }
         engine = LinkEngine(
             PairKeys(master),
+            queue = fr.poignet.core.DownlinkQueue(initialSeq = store.lastDownlinkSeq),
             upGuard = ReplayGuard().apply { restore(store.highestUplinkSeq) },
             onMessage = { m, via -> lifecycleScope.launch(uplink) { onMessage(m, via) } },
             onRejected = { why, via -> Journal.w("liaison", "${via.label} : $why") },
@@ -279,6 +280,7 @@ class LinkService : LifecycleService() {
         val e = engine ?: return
         if (msg is Notif) forwardedToday++
         val item = e.enqueue(msg) ?: return publish()
+        store.lastDownlinkSeq = item.seq
         if (ble?.isReady == true) pumpBle()
         if (!allowPush || !store.features.value.push || !pushWorthy(msg)) return publish()
         lifecycleScope.launch(Dispatchers.IO) {
