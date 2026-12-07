@@ -1,7 +1,7 @@
 android/.gradle/
 android/**/build/
 android/local.properties
-android/keystore/*.jks
+android/keystore/
 watch/PoignetCore/.build/
 watch/**/*.xcodeproj/
 watch/Local.xcconfig

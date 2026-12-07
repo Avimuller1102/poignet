@@ -1,0 +1,8 @@
+// Réglages communs. Personnalisez-les dans watch/Local.xcconfig (non versionné) :
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   BUNDLE_ID = com.votrenom.poignet
+BUNDLE_ID = fr.poignet.watch
+APP_GROUP = group.$(BUNDLE_ID)
+APS_ENVIRONMENT = development
+APS_ENVIRONMENT[config=Release] = production
+#include? "../Local.xcconfig"

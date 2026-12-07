@@ -26,3 +26,11 @@ tasks.test {
     // Écrit les vecteurs de test partagés avec Swift.
     systemProperty("poignet.vectorsOut", rootProject.file("../protocol/test-vectors.json").absolutePath)
 }
+
+// Serveur de démonstration pour le test d'intégration croisé Swift <-> Kotlin (scripts/test-interop-lan.sh).
+tasks.register<JavaExec>("lanDemoServer") {
+    group = "verification"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("fr.poignet.core.LanDemoServerKt")
+    args(project.findProperty("lanPort")?.toString() ?: "47399", project.findProperty("lanReport")?.toString() ?: "build/lan-demo.txt")
+}

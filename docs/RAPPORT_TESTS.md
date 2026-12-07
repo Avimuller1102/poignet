@@ -1,0 +1,67 @@
+# Rapport de tests
+
+Environnement de test : conteneur Linux x86_64, JDK 21, Android SDK 36, Swift 6.4.3 (Linux).
+**Aucune Apple Watch, aucun iPhone, aucun Mac et aucun téléphone Android physique n'étaient disponibles.**
+Pas d'émulateur Android (pas d'accélération matérielle). Pas de Xcode : l'app montre n'a **pas** été compilée.
+
+Commande : `./scripts/test-all.sh` (dernier passage : 0 échec).
+
+## 1. Tests logiciels exécutés et réussis
+
+### Noyau Kotlin — 36 tests JUnit (module `android/core`)
+
+| Suite | Tests | Ce qui est vérifié |
+|---|---|---|
+| CryptoTest | 8 | HKDF (vecteur RFC 5869 n°1), AES-GCM aller-retour, refus si sens/clé/données altérés, Base32, séquences monotones même si l'horloge recule, anti-rejeu, formats QR et code manuel |
+| ProtocolTest | 13 | Codage JSON de tous les messages, tolérance aux types/champs inconnus, file descendante (fusion, acquittement), fragmentation BLE (plusieurs MTU, perte de fragment), lots Wi-Fi, HTTP minimal sur **vraie socket**, refus des requêtes trop grosses, long-polling, JWT APNs et charges push, moteur de liaison de bout en bout avec montre simulée |
+| PolicyTest | 7 | Filtrage des notifications : conversations (seuls les nouveaux messages), dédoublonnage (même contenu, même SMS via deux apps), heures calmes, appels WhatsApp → appel VoIP, identifiants stables, groupes |
+| LanIntegrationTest | 6 | Serveur Wi-Fi réel sur socket TCP : hello + réception, purge par acquittement, long-polling (réveil < 5 s), clé incorrecte → 401, rejeu → 401, chemin/corps invalides |
+| VectorsTest / SwiftVectorsTest | 2 | Écriture des vecteurs pour Swift ; relecture de 13 messages produits par Swift |
+
+### Noyau Swift — 11 tests XCTest (paquet `watch/PoignetCore`, sous Linux avec swift-crypto)
+
+| Suite | Tests | Ce qui est vérifié |
+|---|---|---|
+| InteropTests | 5 | Dérivation de clés, formats de jumelage, enveloppes, fragments et messages **identiques octet par octet** aux vecteurs Kotlin |
+| CoreTests | 4 | Altérations détectées, aller-retour des messages, anti-doublon multi-canal et boîte d'envoi de `WatchLink`, temporisation |
+| SwiftVectorWriter | 1 | Production des vecteurs relus par Kotlin |
+| LiveLanTests | 1 | **Échange réel** : client Swift (`WatchLink` + `URLSession`) ↔ serveur Kotlin (`LanHttpServer`) sur socket ; réception notification + appel, rejet du doublon, envoi `callcmd` + `dismiss`, purge |
+
+### Application Android
+- Compilation debug et release (R8, minification) : **réussie**. APK signé, signature vérifiée par `apksigner`.
+- Android Lint : 0 erreur après correction (1 erreur `WrongConstant` corrigée) ; avertissements restants non bloquants (dépendances plus récentes disponibles, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` assumé pour une app hors Play Store, orientation fixe des écrans de scan).
+- Manifeste empaqueté vérifié (`aapt2 dump badging`) : permissions, SDK cible 36.
+
+### Application montre
+- Analyse syntaxique Swift (`swiftc -parse`) de tous les fichiers de l'app et de l'extension : **réussie**.
+- La logique protocolaire qu'elle utilise (PoignetCore) est testée ci-dessus.
+- **Non compilée** : SwiftUI, WatchKit, Core Bluetooth, HealthKit et UserNotifications n'existent pas sous Linux. Des erreurs de typage restent possibles ; le premier `build-watch.sh` sur Mac les révélera.
+
+## 2. Tests nécessitant du matériel réel — NON effectués
+
+| Test | Matériel | Statut |
+|---|---|---|
+| Compilation Xcode de l'app montre et de l'extension | Mac + Xcode | **À faire** |
+| Installation sur Apple Watch, affichage du QR, jumelage avec le Galaxy A16 | Montre + iPhone + Mac + A16 | **À faire** |
+| Liaison BLE réelle (connexion, MTU, reconnexion, arrière-plan) | Montre + A16 | **À faire** |
+| Liaison Wi-Fi locale et point d'accès Samsung | Montre + A16 | **À faire** |
+| Push APNs réel, déchiffrement par l'extension, écran éteint | Montre + compte payant + A16 | **À faire** |
+| Appel GSM entrant : alerte, décrocher, refuser, SMS | Montre + A16 + SIM | **À faire** |
+| Appel WhatsApp entrant | Montre + A16 | **À faire** |
+| Réponse à SMS / WhatsApp / Telegram / Gmail | Montre + A16 | **À faire** |
+| Démarrage automatique après redémarrage du téléphone, survie One UI la nuit | A16 | **À faire** |
+| Consommation batterie sur 24 h | Montre + A16 | **À faire** |
+| Health Connect, appareil photo, musique, météo | Montre + A16 | **À faire** |
+
+**Aucune fonctionnalité n'est déclarée validée sur matériel.** Le statut affiché dans l'app (onglet Accueil)
+est « Expérimental » pour toutes les fonctions qui dépendent de la radio ou du système.
+
+## Procédure de recette proposée (sur matériel)
+
+1. `./scripts/test-all.sh` sur le Mac (tous les tests ci-dessus) puis `./scripts/build-watch.sh`.
+2. Jumelage : codes identiques ; Diagnostic tout vert.
+3. App montre ouverte : SMS → < 2 s ; supprimer sur la montre → disparaît du téléphone ; inversement.
+4. Appel entrant → écran d'appel, refuser depuis la montre ; puis décrocher depuis la montre.
+5. Couper le Bluetooth → bascule Wi-Fi (indicateur vert) ; couper le Wi-Fi → « Push seulement ».
+6. App montre fermée, téléphone verrouillé 1 h → envoyer un SMS ; redémarrer le téléphone → idem.
+7. Exporter le journal et noter les délais observés dans ce rapport.

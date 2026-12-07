@@ -135,7 +135,7 @@ class BleServer(
         val chunk = outChunks.poll() ?: return
         inFlight = true
         val ok = if (Build.VERSION.SDK_INT >= 33) {
-            server?.notifyCharacteristicChanged(d, c, true, chunk) == BluetoothGatt.GATT_SUCCESS
+            server?.notifyCharacteristicChanged(d, c, true, chunk) == android.bluetooth.BluetoothStatusCodes.SUCCESS
         } else {
             @Suppress("DEPRECATION")
             c.value = chunk

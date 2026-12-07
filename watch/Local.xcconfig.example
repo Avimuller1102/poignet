@@ -1,0 +1,4 @@
+// Copiez ce fichier en Local.xcconfig et renseignez votre équipe Apple.
+DEVELOPMENT_TEAM = ABCDE12345
+// Identifiant unique de l'app montre (doit correspondre au réglage « Identifiant de l'app montre » sur Android).
+BUNDLE_ID = com.votrenom.poignet

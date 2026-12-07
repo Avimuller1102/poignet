@@ -93,7 +93,7 @@ private fun WelcomeStep() {
             Spacer(Modifier.height(6.dp))
             Text("• L'app Poignet doit être installée sur la montre (voir le guide : un Mac avec Xcode et l'iPhone auquel la montre est jumelée sont nécessaires une seule fois).")
             Text("• La montre reste jumelée à cet iPhone : aucune réinitialisation, aucun contournement du verrouillage d'activation.")
-            Text("• Une fois installée, l'iPhone peut rester éteint ou à la maison.")
+            Text("• Une fois installée, l'iPhone peut rester éteint ou à la maison. Avec un compte Apple gratuit, l'app montre expire au bout de 7 jours et doit être réinstallée depuis le Mac (iPhone à proximité).")
         }
     }
     Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
