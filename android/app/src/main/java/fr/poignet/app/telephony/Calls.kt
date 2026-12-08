@@ -124,14 +124,15 @@ object Contacts {
 class CallController(private val ctx: Context) {
     private val telecom = ctx.getSystemService(TelecomManager::class.java)
 
-    fun accept(cid: String?): Boolean {
+    /** [speakerIfNoHeadset] : décroché depuis la montre, téléphone peut-être loin de l'oreille → haut-parleur, sauf écouteurs Bluetooth. */
+    fun accept(cid: String?, speakerIfNoHeadset: Boolean = false): Boolean {
         if (cid != null && !cid.startsWith("gsm-")) return NotificationBridge.instance?.voipAnswer(cid, true) == true
         var ok = false
         if (ctx.has(Manifest.permission.ANSWER_PHONE_CALLS)) {
             ok = runCatching { @Suppress("DEPRECATION") telecom?.acceptRingingCall(); true }.getOrDefault(false)
         }
         if (!ok) ok = NotificationBridge.instance?.dialerAction(true) == true
-        if (ok && PoignetApp.instance.store.calls.value.speakerOnAnswer) speaker(true)
+        if (ok && (PoignetApp.instance.store.calls.value.speakerOnAnswer || (speakerIfNoHeadset && !hasHeadset()))) speaker(true)
         Journal.i("appels", if (ok) "appel décroché depuis la montre" else "impossible de décrocher")
         return ok
     }
@@ -172,6 +173,14 @@ class CallController(private val ctx: Context) {
             true
         }.getOrElse { Journal.e("appels", "envoi SMS impossible", it); false }
     }
+
+    private fun hasHeadset(): Boolean = runCatching {
+        ctx.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
+                (android.os.Build.VERSION.SDK_INT >= 31 && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
+    }.getOrDefault(false)
 
     /** Expérimental : bascule l'audio de communication vers le haut-parleur (peut être ignoré par le système). */
     private fun speaker(on: Boolean) = runCatching {

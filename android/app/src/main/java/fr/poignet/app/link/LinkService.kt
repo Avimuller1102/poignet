@@ -120,6 +120,18 @@ class LinkService : LifecycleService() {
         store = PoignetApp.instance.store
         apns = ApnsSender(store)
         callController = CallController(this)
+        // Relais Telegram : boutons « Décrocher / Refuser / SMS » touchés sur la montre.
+        fr.poignet.app.relay.TelegramRelay.onCommand = { cmd, c ->
+            when (cmd) {
+                fr.poignet.core.TelegramFormat.Command.Accept -> callController.accept(c.cid, speakerIfNoHeadset = true)
+                fr.poignet.core.TelegramFormat.Command.Reject -> callController.reject(c.cid)
+                fr.poignet.core.TelegramFormat.Command.Silence -> callController.silence()
+                is fr.poignet.core.TelegramFormat.Command.Sms -> {
+                    if (c.state == "ringing") callController.reject(c.cid)
+                    c.src == "gsm" && c.num.isNotBlank() && callController.sms(c.num, cmd.text)
+                }
+            }
+        }
         health = HealthWriter(this)
         goForeground("Démarrage…")
         instance = this
@@ -154,6 +166,7 @@ class LinkService : LifecycleService() {
 
     override fun onDestroy() {
         instance = null
+        fr.poignet.app.relay.TelegramRelay.onCommand = null
         ble?.stop()
         lan.stop()
         calls?.stop()

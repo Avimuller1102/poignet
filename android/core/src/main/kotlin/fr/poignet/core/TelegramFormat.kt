@@ -14,7 +14,22 @@ package fr.poignet.core
  * Ce module ne fait que la mise en forme et les contrôles (testés) ; l'envoi HTTP est dans l'app Android.
  */
 object TelegramFormat {
-    data class Out(val text: String, val silent: Boolean = false)
+    /** [buttons] : boutons sous le message (texte affiché, donnée renvoyée). [cid] : appel concerné. */
+    data class Out(
+        val text: String,
+        val silent: Boolean = false,
+        val buttons: List<List<Pair<String, String>>> = emptyList(),
+        val cid: String? = null,
+    )
+
+    /** Commande reçue de la montre pour un appel. */
+    sealed interface Command {
+        data object Accept : Command
+        data object Reject : Command
+        data object Silence : Command
+        /** Refuser l'appel (s'il sonne) et envoyer ce SMS à l'appelant. */
+        data class Sms(val text: String) : Command
+    }
 
     /** Applications Telegram Android dont on masque, sur le téléphone, les notifications du bot (anti-boucle). */
     val TELEGRAM_PACKAGES = setOf(
@@ -31,10 +46,59 @@ object TelegramFormat {
     /** Limite de l'API Bot : 4 096 caractères par message. On garde une marge. */
     private const val MAX_CHARS = 1500
 
-    fun from(msg: Msg, prefs: RelayFormat.Prefs): Out? = when (msg) {
+    fun from(msg: Msg, prefs: RelayFormat.Prefs, quickReplies: List<String> = emptyList()): Out? = when (msg) {
         is Notif -> if (prefs.notifications) notif(msg, prefs.discreet) else null
-        is CallEvent -> if (prefs.calls) call(msg) else null
+        is CallEvent -> if (prefs.calls) call(msg, quickReplies) else null
         else -> null
+    }
+
+    /** Aide affichée sous un appel entrant, pour les apps montre qui n'affichent pas les boutons. */
+    const val CALL_HINT = "Répondez 1 pour décrocher, 2 pour refuser, 3 pour couper la sonnerie, ou écrivez un texte : il part en SMS."
+    const val CALL_HINT_NO_SMS = "Répondez 1 pour décrocher, 2 pour refuser, 3 pour couper la sonnerie."
+
+    /** Donnée d'un bouton (64 octets maximum côté Telegram). « * » = l'appel qui sonne. */
+    private fun data(cmd: String, cid: String, extra: String = ""): String {
+        val d = "$cmd|$cid$extra"
+        return if (d.toByteArray().size <= 64) d else "$cmd|*$extra"
+    }
+
+    fun callButtons(cid: String, quickReplies: List<String>): List<List<Pair<String, String>>> {
+        val rows = mutableListOf(
+            listOf("✅ Décrocher" to data("a", cid), "❌ Refuser" to data("r", cid)),
+            listOf("🔕 Silence" to data("m", cid)),
+        )
+        quickReplies.take(3).forEachIndexed { i, q -> rows += listOf("💬 ${q.take(40)}" to data("s", cid, "|$i")) }
+        return rows
+    }
+
+    /** Bouton touché sur la montre : (commande, cid ou « * », index de réponse rapide). */
+    data class Callback(val cmd: Command?, val cid: String, val quick: Int?)
+
+    fun parseCallback(d: String, quickReplies: List<String>): Callback? {
+        val parts = d.split('|')
+        if (parts.size < 2) return null
+        val quick = parts.getOrNull(2)?.toIntOrNull()
+        val cmd = when (parts[0]) {
+            "a" -> Command.Accept
+            "r" -> Command.Reject
+            "m" -> Command.Silence
+            "s" -> quickReplies.getOrNull(quick ?: -1)?.let { Command.Sms(it) } ?: return null
+            else -> return null
+        }
+        return Callback(cmd, parts[1], quick)
+    }
+
+    /** Réponse écrite (ou dictée) dans la conversation du bot pendant un appel. */
+    fun parseReply(text: String?): Command? {
+        val t = text?.trim().orEmpty()
+        if (t.isEmpty() || t.startsWith("/")) return null
+        val k = t.lowercase().trimEnd('.', '!', ' ')
+        return when (k) {
+            "1", "ok", "oui", "décroche", "décrocher", "decroche", "decrocher", "répondre", "repondre", "👍", "✅", "📞" -> Command.Accept
+            "2", "non", "refuse", "refuser", "raccroche", "raccrocher", "👎", "❌" -> Command.Reject
+            "3", "silence", "chut", "🔕", "🤫" -> Command.Silence
+            else -> Command.Sms(t.take(600))
+        }
     }
 
     private fun notif(n: Notif, discreet: Boolean): Out? {
@@ -43,10 +107,19 @@ object TelegramFormat {
         return Out(clip("${m.title}\n${m.message}"))
     }
 
-    private fun call(c: CallEvent): Out? {
+    private fun call(c: CallEvent, quickReplies: List<String>): Out? {
         val m = RelayFormat.from(c, "x".repeat(16), RelayFormat.Prefs()) ?: return null
-        val icon = if (c.state == "ringing") "📞" else "❌"
-        return Out(clip("$icon ${m.title}\n${m.message}"))
+        val canSms = c.src == "gsm" && c.num.isNotBlank()
+        return if (c.state == "ringing") {
+            val canAct = c.canAnswer
+            Out(
+                clip("📞 ${m.title}\n${m.message}" + if (canAct) "\n\n" + (if (canSms) CALL_HINT else CALL_HINT_NO_SMS) else ""),
+                buttons = if (canAct) callButtons(c.cid, if (canSms) quickReplies else emptyList()) else emptyList(),
+                cid = c.cid,
+            )
+        } else {
+            Out(clip("❌ ${m.title}\n${m.message}" + if (canSms) "\n\nÉcrivez un texte : il part en SMS à ${c.name.ifBlank { c.num }}." else ""), cid = c.cid)
+        }
     }
 
     /**

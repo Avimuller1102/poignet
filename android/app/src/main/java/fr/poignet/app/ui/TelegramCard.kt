@@ -126,7 +126,12 @@ fun TelegramCard() {
     TgStep("5", "Pour que ce téléphone ne sonne pas en double : dans Telegram, conversation du bot › ⋮ › Notifications › Personnaliser : " +
         "son « Aucun », vibreur désactivé. Ne coupez pas complètement ses notifications : la montre serait coupée aussi. " +
         "Poignet masque de toute façon ses messages sur ce téléphone.")
-    TgStep("6", "Hors de chez vous, donnez Internet à la montre : point d'accès de ce téléphone (guide d'installation, étape 6) ou forfait de la montre.")
+    TgStep("6", "Pour lire le texte complet des messages au poignet : montre › Réglages › Notifications › désactivez « Toucher pour afficher la notification complète ». " +
+        "Dans Telegram, laissez « Aperçu des messages » activé. Le mode discret de Poignet (Options) doit rester désactivé, c'est le réglage par défaut.")
+    TgStep("7", "Appels : sous « Appel entrant », touchez ✅ Décrocher, ❌ Refuser, 🔕 Silence ou une réponse SMS. Si votre app montre n'affiche pas les boutons, " +
+        "répondez 1, 2 ou 3, ou dictez un texte : il part en SMS. Après un appel manqué, un texte envoyé dans les 10 minutes part aussi en SMS. " +
+        "La conversation se fait sur le téléphone : haut-parleur activé automatiquement, ou vos écouteurs Bluetooth s'ils sont connectés.")
+    TgStep("8", "Hors de chez vous, donnez Internet à la montre : point d'accès de ce téléphone (guide d'installation, étape 6) ou forfait de la montre.")
     info?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp)) }
 
     Spacer(Modifier.height(8.dp))
