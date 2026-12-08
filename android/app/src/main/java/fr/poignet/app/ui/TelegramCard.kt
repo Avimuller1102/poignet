@@ -129,8 +129,12 @@ fun TelegramCard() {
     }
     TgStep("5", "Envoyer un test (bouton ci-dessous) : « Test réussi ✅ » doit arriver sur la montre. C'est tout, le reste est facultatif.")
     Text("Facultatif / à savoir :", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-    TgStep("•", "Si ce téléphone sonne aussi pour les messages du bot : Telegram › conversation du bot › touchez son nom en haut › Notifications › Personnaliser › Son : Aucun. " +
-        "Ne choisissez pas « Désactiver » : la montre ne recevrait plus rien.")
+    TgStep("•", "Ce téléphone : Poignet efface tout seul les notifications du bot. Pour qu'il ne sonne même pas : Telegram › conversation du bot › " +
+        "touchez son nom en haut › Notifications › Personnaliser › Son : Aucun, Vibration : Désactivée. Ce réglage ne concerne que les appareils Android.")
+    TgStep("•", "iPad (et autres appareils Telegram) : si vous ne voulez pas y voir les messages du bot, sur l'iPad : Réglages › Notifications › Telegram › désactivez " +
+        "« Autoriser les notifications » (seulement si Telegram sur l'iPad ne vous sert pas pour vos discussions). " +
+        "Ne mettez jamais la conversation du bot en sourdine dans Telegram : la sourdine vaut pour tous vos appareils, montre comprise. " +
+        "Sur un ordinateur : Telegram Desktop › Paramètres › Notifications › décochez « Notifications sur ordinateur ».")
     TgStep("•", "Pour lire le texte complet des messages au poignet : montre › Réglages › Notifications › désactivez « Toucher pour afficher la notification complète ». " +
         "Dans Telegram, laissez « Aperçu des messages » activé. Le mode discret de Poignet (Options) doit rester désactivé, c'est le réglage par défaut.")
     TgStep("•", "Répondre aux messages (WhatsApp, SMS, Messenger…) : touchez une réponse rapide 💬 sous le message, ou « Répondre » sur le message puis dictez. " +
