@@ -107,8 +107,11 @@ class NotificationBridge : NotificationListenerService() {
         if (sbn.packageName in KnownApps.DIALERS && sbn.key == dialerCallKey) dialerCallKey = null
         policy.forget(sbn.key)
         val id = policy.idFor(sbn.key)
-        voipCalls.remove(id)?.let {
-            LinkService.deliver(this, CallEvent(cid = id, state = "ended", src = KnownApps.VOIP[sbn.packageName] ?: "other"))
+        val ended = policy.callEnded(sbn.key)
+        val known = voipCalls.remove(id)
+        if (ended != null || known != null) {
+            LinkService.deliver(this, CallEvent(cid = id, state = ended ?: "ended", src = KnownApps.VOIP[sbn.packageName] ?: "other",
+                name = sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()))
         }
         if (forwarded.remove(id) != null && reason != REASON_LISTENER_CANCEL) {
             LinkService.deliver(this, Remove(id))
@@ -224,6 +227,7 @@ class NotificationBridge : NotificationListenerService() {
             isLocalOnly = n.flags and Notification.FLAG_LOCAL_ONLY != 0,
             isMediaStyle = template.contains("MediaStyle"),
             isCallStyle = template.contains("CallStyle"),
+            callType = n.extras?.getInt("android.callType", 0) ?: 0,
             actions = n.actions?.map { a ->
                 ActionInput(
                     label = a.title?.toString().orEmpty(),

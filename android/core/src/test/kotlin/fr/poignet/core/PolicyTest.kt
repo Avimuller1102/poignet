@@ -120,6 +120,36 @@ class PolicyTest {
     }
 
     @Test
+    fun outgoingWhatsappCallIsNeverAnnouncedAsIncoming() {
+        // Appel que l'on passe soi-même : seulement « Raccrocher ».
+        val out = NotificationInput("o1", "com.whatsapp", "WhatsApp", title = "Léa", text = "Sonnerie…", category = "call", isOngoing = true,
+            actions = listOf(ActionInput("Raccrocher", false), ActionInput("Haut-parleur", false)))
+        assertTrue(decide(out) is Decision.Skip)
+        // Même avec un bouton ambigu, le texte « Appel sortant » l'emporte.
+        assertTrue(decide(out.copy(key = "o2", text = "Appel vocal sortant", actions = listOf(ActionInput("Accepter la vidéo", false)))) is Decision.Skip)
+        // CallStyle Android : type 2 = en cours / sortant, même avec « Répondre ».
+        assertTrue(decide(out.copy(key = "o3", text = "", callType = 2, actions = listOf(ActionInput("Répondre", false)))) is Decision.Skip)
+        assertEquals("fin d'un appel sortant : rien à signaler", null, policy.callEnded("o1"))
+    }
+
+    @Test
+    fun incomingWhatsappCallThenAnsweredThenEnded() {
+        val ring = NotificationInput("c9", "com.whatsapp", "WhatsApp", title = "Léa", text = "Appel vocal entrant", category = "call", isOngoing = true,
+            actions = listOf(ActionInput("Refuser", false), ActionInput("Répondre", false)))
+        assertEquals("ringing", (decide(ring) as Decision.VoipCall).call.state)
+        // Décroché : la notification devient « Appel en cours » avec « Raccrocher ».
+        val active = ring.copy(text = "Appel en cours", actions = listOf(ActionInput("Raccrocher", false)))
+        assertEquals("active", (decide(active) as Decision.VoipCall).call.state)
+        assertTrue("« en cours » signalé une seule fois", decide(active) is Decision.Skip)
+        assertEquals("ended", policy.callEnded("c9"))
+        // Non décroché : appel manqué.
+        decide(ring.copy(key = "c10"))
+        assertEquals("missed", policy.callEnded("c10"))
+        // CallStyle type 1 = entrant.
+        assertEquals("ringing", (decide(ring.copy(key = "c11", text = "", callType = 1)) as Decision.VoipCall).call.state)
+    }
+
+    @Test
     fun stableIds() {
         assertEquals(policy.idFor("abc"), policy.idFor("abc"))
         assertEquals(16, policy.idFor("abc").length)

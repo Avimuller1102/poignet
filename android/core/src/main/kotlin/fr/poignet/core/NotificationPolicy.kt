@@ -22,6 +22,8 @@ data class NotificationInput(
     val isLocalOnly: Boolean = false,
     val isMediaStyle: Boolean = false,
     val isCallStyle: Boolean = false,
+    /** Notification.CallStyle (Android 12+) : 1 = entrant, 2 = en cours / sortant, 3 = filtrage ; 0 = inconnu. */
+    val callType: Int = 0,
     val actions: List<ActionInput> = emptyList(),
     /** Nom de l'utilisateur dans un MessagingStyle (ses propres messages ne sont pas renvoyés au poignet). */
     val selfName: String = "",
@@ -109,12 +111,34 @@ class NotificationPolicy(private val clock: () -> Long = System::currentTimeMill
         if (isCall && prefs.forwardVoipCalls && n.pkg in KnownApps.VOIP) {
             val answer = n.actions.indexOfFirst { it.semantic == SEMANTIC_CALL || it.label.lowercase().let { l -> l.contains("répondre") || l.contains("repondre") || l.contains("answer") || l.contains("accept") || l.contains("décrocher") } }
             val decline = n.actions.indexOfFirst { it.semantic == SEMANTIC_DECLINE || it.label.lowercase().let { l -> l.contains("refuser") || l.contains("decline") || l.contains("raccrocher") || l.contains("hang") || l.contains("ignore") } }
+            val src = KnownApps.VOIP[n.pkg] ?: "other"
+            val name = n.title.ifBlank { n.appLabel }
+            // Entrant seulement si Android le dit (CallStyle), ou s'il y a un bouton « Répondre » et rien qui indique
+            // un appel sortant / en cours. Un appel que VOUS passez (« Appel sortant », « Sonnerie… ») n'est jamais
+            // annoncé comme entrant.
+            val words = (n.text + " " + n.bigText).lowercase()
+            val outgoingWords = listOf("sortant", "outgoing", "sonnerie", "ringing", "appel en cours", "ongoing", "calling", "en attente de réponse", "connexion")
+            val incoming = when (n.callType) {
+                1 -> true
+                2, 3 -> false
+                else -> answer >= 0 && outgoingWords.none { it in words }
+            }
+            if (!incoming) {
+                // Appel entrant décroché (sur le téléphone ou ailleurs) : on prévient la montre, une seule fois.
+                if (ringingKeys.remove(n.key)) {
+                    answeredKeys += n.key
+                    return Decision.VoipCall(CallEvent(cid = idFor(n.key), state = "active", src = src, name = name, since = n.postTime, canAnswer = false),
+                        null, decline.takeIf { it >= 0 })
+                }
+                return Decision.Skip("appel sortant ou en cours : rien à annoncer")
+            }
             val fp = ("call" + n.key).hashCode()
             val prev = lastFingerprint[n.key]
             if (n.isOngoing && prev != null && prev.first == fp) return Decision.Skip("appel déjà signalé")
             remember(n.key, fp)
+            ringingKeys += n.key
             return Decision.VoipCall(
-                CallEvent(cid = idFor(n.key), state = "ringing", src = KnownApps.VOIP[n.pkg] ?: "other", name = n.title.ifBlank { n.appLabel }, since = n.postTime, canAnswer = answer >= 0),
+                CallEvent(cid = idFor(n.key), state = "ringing", src = src, name = name, since = n.postTime, canAnswer = answer >= 0),
                 answer.takeIf { it >= 0 }, decline.takeIf { it >= 0 },
             )
         }
@@ -179,6 +203,20 @@ class NotificationPolicy(private val clock: () -> Long = System::currentTimeMill
                 silent = silent,
             ),
         )
+    }
+
+    private val ringingKeys = HashSet<String>()
+    private val answeredKeys = HashSet<String>()
+
+    /**
+     * Fin d'une notification d'appel VoIP : « missed » si l'appel entrant n'a jamais été décroché, « ended » s'il l'a
+     * été, null si ce n'était pas un appel entrant signalé (appel sortant : rien à dire à la montre).
+     */
+    @Synchronized
+    fun callEnded(key: String): String? = when {
+        ringingKeys.remove(key) -> "missed"
+        answeredKeys.remove(key) -> "ended"
+        else -> null
     }
 
     @Synchronized
