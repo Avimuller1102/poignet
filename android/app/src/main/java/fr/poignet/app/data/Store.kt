@@ -115,6 +115,21 @@ data class RelayPrefs(
     val skipWhenWatchAppConnected: Boolean = true,
 )
 
+/** Relais Telegram (montre seule, sans iPhone) : voir fr.poignet.core.TelegramFormat. */
+@Serializable
+data class TelegramPrefs(
+    val enabled: Boolean = false,
+    /** Conversation privée avec le bot (obtenue après « Démarrer » dans Telegram). 0 = pas encore associée. */
+    val chatId: Long = 0,
+    /** Nom affiché du bot : sert à masquer ses notifications sur le téléphone (anti-boucle). */
+    val botName: String = "",
+    val botUsername: String = "",
+    val notifications: Boolean = true,
+    val calls: Boolean = true,
+    val discreet: Boolean = false,
+    val skipWhenWatchAppConnected: Boolean = true,
+)
+
 /** Préférences de l'application ; les secrets passent par [KeyVault]. */
 class Store(ctx: Context) {
     companion object {
@@ -159,6 +174,15 @@ class Store(ctx: Context) {
         get() = sp.getString("relayToken", null)?.let { KeyVault.unwrap(it)?.toString(Charsets.UTF_8) }
         set(v) { sp.edit().apply { if (v.isNullOrBlank()) remove("relayToken") else putString("relayToken", KeyVault.wrap(v.toByteArray())) }.apply() }
 
+    private val _telegram = MutableStateFlow(read("telegram", TelegramPrefs()))
+    val telegram: StateFlow<TelegramPrefs> = _telegram
+    fun updateTelegram(f: (TelegramPrefs) -> TelegramPrefs) { _telegram.value = f(_telegram.value); write("telegram", _telegram.value) }
+
+    /** Jeton du bot Telegram (fourni par @BotFather). */
+    var telegramToken: String?
+        get() = sp.getString("tgToken", null)?.let { KeyVault.unwrap(it)?.toString(Charsets.UTF_8) }
+        set(v) { sp.edit().apply { if (v.isNullOrBlank()) remove("tgToken") else putString("tgToken", KeyVault.wrap(v.toByteArray())) }.apply() }
+
     var masterKey: ByteArray?
         get() = sp.getString("master", null)?.let { KeyVault.unwrap(it) }
         set(v) { sp.edit().apply { if (v == null) remove("master") else putString("master", KeyVault.wrap(v)) }.apply() }
@@ -192,8 +216,11 @@ class Store(ctx: Context) {
 
     val isPaired get() = sp.contains("master")
 
-    /** Le service doit tourner : app montre jumelée, ou relais iPhone activé (les deux peuvent coexister). */
-    val isActive get() = isPaired || _relay.value.enabled
+    /** Le service doit tourner : app montre jumelée, relais iPhone ou relais Telegram (cumulables). */
+    val isActive get() = isPaired || _relay.value.enabled || _telegram.value.enabled
+
+    /** Au moins un relais Internet (iPhone ou Telegram) est actif. */
+    val anyRelay get() = _relay.value.enabled || _telegram.value.enabled
 
     fun unpair() {
         sp.edit().remove("master").remove("watch").remove("upSeq").remove("downSeq").apply()

@@ -4,7 +4,9 @@ Durée : environ 45 minutes la première fois. Aucune réinitialisation de la mo
 
 ## Quelle installation choisir ?
 
-- **Le plus simple (rien sur la montre)** : installez l'APK, puis Réglages › **Relais iPhone** sur le téléphone.
+- **Montre seule, sans iPhone ni ordinateur** : installez l'APK, puis Réglages › **Relais Telegram** sur le
+  téléphone (6 étapes guidées, environ 5 minutes). Voir [Solutions gratuites](SOLUTIONS_GRATUITES.md#0-relais-telegram--la-montre-seule-sans-iphone-ni-ordinateur).
+- **Avec un iPhone resté à la maison** : installez l'APK, puis Réglages › **Relais iPhone** sur le téléphone.
   Notifications et appels au poignet app fermée, gratuitement et sans réinstallation. Voir
   [Solutions gratuites](SOLUTIONS_GRATUITES.md). Les étapes ci-dessous ne sont alors pas nécessaires.
 - **Avec l'app montre** (réponses, décrocher, musique…) : suivez la suite. Sans Mac, utilisez le **PC Windows**
@@ -186,6 +188,8 @@ Avec un compte gratuit, c'est aussi ce qui prolonge l'app de 7 jours ; avec un c
 | Symptôme | Cause probable | Solution |
 |---|---|---|
 | Rien n'arrive quand l'app montre est fermée | Pas de push (compte gratuit ou clé non configurée) | Relais iPhone (Réglages du téléphone), mode « Toujours actif » (Réglages de la montre), ou étape 4 |
+| Relais Telegram : rien sur la montre | Montre sans Internet ; app Telegram de la montre déconnectée ; conversation du bot coupée (« Désactiver les notifications ») | Bouton « Envoyer un test » ; ouvrir Telegram sur la montre ; réactiver les notifications du bot (son « Aucun » sur le téléphone suffit) ; point d'accès (étape 6) |
+| Relais Telegram : le téléphone sonne aussi | Telegram du téléphone notifie les messages du bot | Conversation du bot › Notifications › Personnaliser : son « Aucun », vibreur désactivé |
 | Relais iPhone : rien sur la montre | iPhone éteint ou sans Internet ; recopie désactivée ; montre sans Internet loin de l'iPhone | Bouton « Envoyer un test » ; vérifier les étapes 3 à 5 de la fiche Relais ; point d'accès (étape 6) |
 | « Toujours actif » s'arrête | Entraînement lancé dans l'app Exercice, ou redémarrage | Toucher la notification « Poignet en pause », ou ouvrir Poignet |
 | « Hors liaison » sur la montre, app ouverte | Bluetooth coupé / téléphone hors de portée / autre réseau Wi-Fi | Rapprocher ; même Wi-Fi ; ou saisir l'IP du téléphone dans Réglages de la montre |

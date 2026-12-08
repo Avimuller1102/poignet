@@ -5,21 +5,53 @@ Deux règles d'Apple compliquent l'utilisation gratuite d'une app tierce sur la 
 1. **Signature de 7 jours** : avec un identifiant Apple gratuit, une app installée par un développeur expire au bout de 7 jours.
 2. **Pas de réveil app fermée** : watchOS ne réveille une app tierce fermée que par un push Apple (APNs), réservé aux comptes Developer payants (99 $/an).
 
-Poignet propose trois solutions gratuites. Elles se combinent.
+Poignet propose quatre solutions gratuites. Elles se combinent.
 
-| | Relais iPhone (recommandé) | App montre + « Toujours actif » | App montre seule |
-|---|---|---|---|
-| Notifications app fermée, écran éteint | ✅ | ✅ (tant que le mode tourne) | ❌ (app ouverte) |
-| Qui appelle (nom, numéro) | ✅ | ✅ | ✅ (app ouverte) |
-| Décrocher / refuser depuis la montre | ❌ (voir plus bas) | ✅ | ✅ |
-| Répondre aux messages, musique, agenda… | ❌ | ✅ | ✅ |
-| Expire tous les 7 jours | **Jamais** (app ntfy de l'App Store) | Oui, renouvellement automatique (Mac) ou en 2 clics (PC) | Idem |
-| Batterie de la montre | Normale | Nettement plus sollicitée | Normale |
-| Il faut | iPhone allumé et connecté à Internet | Mac ou PC + iPhone pour installer | Idem |
-| Contenu des messages | Transite par le serveur ntfy.sh (HTTPS), sauf mode discret ou serveur personnel | Chiffré de bout en bout | Chiffré de bout en bout |
+| | Relais Telegram (recommandé) | Relais iPhone | App montre + « Toujours actif » | App montre seule |
+|---|---|---|---|---|
+| Notifications app fermée, écran éteint | ✅ | ✅ | ✅ (tant que le mode tourne) | ❌ (app ouverte) |
+| Qui appelle (nom, numéro) | ✅ | ✅ | ✅ | ✅ (app ouverte) |
+| Décrocher / refuser depuis la montre | ❌ | ❌ | ✅ | ✅ |
+| Répondre aux messages, musique, agenda… | ❌ | ❌ | ✅ | ✅ |
+| Expire tous les 7 jours | **Jamais** (App Store) | **Jamais** (App Store) | Oui : renouvellement automatique (Mac) ou en 2 clics (PC) | Idem |
+| Batterie de la montre | Normale | Normale | Nettement plus sollicitée | Normale |
+| Il faut | **La montre connectée à Internet, c'est tout** | iPhone allumé et connecté | Mac ou PC + iPhone pour installer | Idem |
+| Contenu des messages | Passe par Telegram (comme une discussion « cloud »), sauf mode discret | Passe par ntfy.sh, sauf mode discret ou serveur personnel | Chiffré de bout en bout | Chiffré de bout en bout |
 
-**Recommandation** : activez le relais iPhone pour tout recevoir sans y penser. Installez en plus l'app montre si vous
-voulez répondre aux messages ou décrocher depuis le poignet ; ses doublons sont évités automatiquement.
+**Recommandation** : le relais Telegram, pour que la montre ne dépende que du téléphone Android (et d'Internet).
+L'iPhone n'a servi qu'une fois, pour activer la montre.
+
+## 0. Relais Telegram : la montre seule, sans iPhone ni ordinateur
+
+Depuis juin 2026, Telegram a une app Apple Watch **native et autonome** (watchOS 26 ou plus récent) : une fois
+connectée, elle reçoit ses notifications directement des serveurs de Telegram par le Wi-Fi ou le forfait de la
+montre, sans iPhone. Elle s'installe depuis l'**App Store de la montre** et n'expire jamais.
+
+Poignet en fait un tuyau : le téléphone Android envoie chaque notification et chaque appel, par l'API Bot gratuite
+de Telegram, à **votre propre bot**. La conversation avec ce bot s'affiche au poignet.
+
+**Réglage** (téléphone › Poignet › Réglages › **Relais Telegram**, environ 5 minutes, une seule fois) :
+
+1. Montre : App Store › « Telegram » › Obtenir. L'app affiche un QR code. Sur le téléphone Android : Telegram ›
+   Paramètres › Appareils › « Associer un appareil », et scannez-le.
+2. Téléphone : dans Telegram, ouvrez **@BotFather**, envoyez `/newbot`, appelez-le « Poignet », copiez le jeton.
+3. Collez le jeton dans Poignet › « Vérifier ».
+4. « Ouvrir @votre_bot » › **Démarrer**, puis « Associer » dans Poignet. Un message de test arrive sur la montre.
+5. Pour que le téléphone ne sonne pas en double : conversation du bot › Notifications › Personnaliser › son
+   « Aucun ». **Ne coupez pas** ses notifications (la coupure est synchronisée : la montre serait muette aussi).
+   Poignet masque de toute façon les messages du bot sur le téléphone et ne les renvoie jamais (pas de boucle).
+6. Dehors : point d'accès du téléphone (guide d'installation, étape 6), ou forfait de la montre.
+
+**Limites, honnêtement** :
+- On voit qui appelle ; on décroche sur le téléphone.
+- L'app officielle se présente comme autonome ; si elle exigeait un iPhone pour se connecter chez vous, les apps
+  « TGWatch » et « Pigeon for Telegram » (App Store de la montre, lecture gratuite) se connectent par QR code depuis
+  n'importe quel Telegram, y compris Android.
+- Réception iPhone éteint : annoncée par Telegram, à confirmer chez vous avec « Envoyer un test ».
+- Confidentialité : les messages d'un bot ne sont pas chiffrés de bout en bout (comme les discussions Telegram
+  ordinaires). Mode discret disponible. Ne partagez jamais le jeton du bot.
+- L'API Bot limite le débit (environ un message par seconde vers une même conversation) : en cas de rafale, Poignet
+  fait une courte pause pour les notifications mais laisse passer les appels.
 
 ## 1. Relais iPhone (aucune installation sur la montre)
 

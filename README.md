@@ -11,8 +11,11 @@ agenda, contacts, batterie, recherche du téléphone, météo, appareil photo, s
 
 ## 100 % gratuit, sans y penser
 
-- **Relais iPhone** (recommandé) : notifications et appels au poignet **app fermée, écran éteint**, sans compte payant,
-  sans réinstallation, sans rien installer sur la montre. Il faut l'iPhone jumelé allumé et connecté à Internet.
+- **Relais Telegram** (recommandé, **montre seule : ni iPhone ni ordinateur**) : le téléphone envoie notifications et
+  appels à un bot Telegram personnel ; l'app Telegram autonome de l'Apple Watch (App Store de la montre, watchOS 26)
+  les affiche, iPhone éteint ou absent, sans réinstallation. La montre a besoin d'Internet (Wi-Fi, point d'accès du
+  téléphone ou forfait). Réglages › Relais Telegram sur le téléphone.
+- **Relais iPhone** : même principe avec l'app ntfy d'un iPhone resté allumé à la maison.
   Réglages › Relais iPhone sur le téléphone.
 - **Sans Mac** : l'app montre s'installe depuis un **PC Windows/Linux** avec WatchBridge (logiciel libre) :
   double-clic sur « Installer Poignet sur la montre (Windows).cmd ».

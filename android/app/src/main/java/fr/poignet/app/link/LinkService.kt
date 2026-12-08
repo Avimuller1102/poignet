@@ -124,8 +124,8 @@ class LinkService : LifecycleService() {
         goForeground("Démarrage…")
         instance = this
         val master = store.masterKey
-        if (master == null && !store.relay.value.enabled) {
-            Journal.w("liaison", "aucune montre jumelée ni relais iPhone : service arrêté")
+        if (master == null && !store.anyRelay) {
+            Journal.w("liaison", "aucune montre jumelée ni relais : service arrêté")
             stopSelf()
             return
         }
@@ -137,7 +137,10 @@ class LinkService : LifecycleService() {
             onMessage = { m, via -> lifecycleScope.launch(uplink) { onMessage(m, via) } },
             onRejected = { why, via -> Journal.w("liaison", "${via.label} : $why") },
         )
-        if (engine != null) startTransports() else { Journal.i("liaison", "mode relais iPhone seul"); goForeground("Relais iPhone actif") }
+        if (engine != null) startTransports() else {
+            Journal.i("liaison", "mode relais seul (iPhone/Telegram)")
+            goForeground(if (store.telegram.value.enabled) "Relais vers la montre actif" else "Relais iPhone actif")
+        }
         startCollectors()
         pending.toList().also { pending.clear() }.forEach { deliverInternal(it) }
         lifecycleScope.launch { watchdog() }
@@ -294,7 +297,11 @@ class LinkService : LifecycleService() {
     /** [allowPush] = false pour les réponses à la montre elle-même (elle est joignable, inutile de la réveiller). */
     fun deliverInternal(msg: Msg, allowPush: Boolean = true) {
         // Relais iPhone : indépendant de l'app montre (fonctionne même sans elle).
-        if (allowPush) IphoneRelay.offer(store, msg, watchAppConnected = engine != null && isLive())
+        if (allowPush) {
+            val direct = engine != null && isLive()
+            IphoneRelay.offer(store, msg, watchAppConnected = direct)
+            fr.poignet.app.relay.TelegramRelay.offer(store, msg, watchAppConnected = direct)
+        }
         val e = engine ?: return publish()
         if (msg is Notif) forwardedToday++
         val item = e.enqueue(msg) ?: return publish()

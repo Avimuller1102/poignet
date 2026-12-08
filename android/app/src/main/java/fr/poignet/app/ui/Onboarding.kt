@@ -195,7 +195,13 @@ private fun PairStep(onPaired: () -> Unit) {
     Title("Montre")
     Card(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         Column(Modifier.padding(16.dp)) {
-            Text("Relais iPhone (recommandé)", fontWeight = FontWeight.Bold)
+            Text("Montre seule, sans iPhone ni ordinateur (recommandé)", fontWeight = FontWeight.Bold)
+            TelegramCard()
+        }
+    }
+    Card(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Ou : relais iPhone (iPhone allumé à la maison)", fontWeight = FontWeight.Bold)
             RelayCard()
         }
     }

@@ -66,7 +66,7 @@ fun RelayCard() {
         Text("Activer le relais iPhone", Modifier.weight(1f), fontWeight = FontWeight.Medium)
         Switch(checked = p.enabled, onCheckedChange = { on ->
             store.updateRelay { it.copy(enabled = on, topic = if (RelayFormat.isValidTopic(it.topic)) it.topic else RelayFormat.newTopic()) }
-            if (on) LinkService.start(ctx) else if (!store.isPaired) LinkService.stop(ctx)
+            if (on) LinkService.start(ctx) else if (!store.isActive) LinkService.stop(ctx)
         })
     }
     if (!p.enabled) return

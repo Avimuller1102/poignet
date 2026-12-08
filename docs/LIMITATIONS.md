@@ -18,6 +18,7 @@ implémenté, dépend d'un comportement radio/système qui doit être validé su
 
 | Limite Apple | Contournement | Contrepartie |
 |---|---|---|
+| Montre seule, sans iPhone ni ordinateur | **Relais Telegram** : bot Telegram personnel → app Telegram autonome de la montre (watchOS 26) | Montre connectée à Internet ; pas de décrochage depuis la montre ; contenu lisible par Telegram comme toute discussion « cloud » (sauf mode discret) ; fonctionnement iPhone éteint à vérifier chez vous (bouton « Envoyer un test ») |
 | Réception app fermée sans compte payant (pas de push APNs) | **Relais iPhone** : l'app ntfy de l'iPhone reçoit les alertes, watchOS les recopie sur la montre | iPhone allumé et connecté ; pas de décrochage depuis la montre ; contenu lisible par ntfy.sh (sauf mode discret / serveur personnel) |
 | Idem | **Toujours actif** : séance d'entraînement jamais enregistrée qui garde l'app en vie | Batterie ; une seule séance à la fois ; indisponible avec une installation WatchBridge |
 | Signature de 7 jours (compte gratuit) | Mac : renouvellement automatique (`renouvellement-auto-mac.sh`) ; PC : WatchBridge en 2 clics ; rappel sur la montre la veille | Mac ou PC allumé, iPhone sur le même Wi-Fi |

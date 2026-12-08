@@ -37,17 +37,27 @@ object Diagnostics {
         val relay = store.relay.value
         val relayStatus = fr.poignet.app.relay.IphoneRelay.status.value
         out += when {
-            !relay.enabled -> Check("Relais iPhone", if (store.isPaired) CheckLevel.INFO else CheckLevel.WARN,
+            !relay.enabled -> Check("Relais iPhone", if (store.isActive) CheckLevel.INFO else CheckLevel.WARN,
                 "Désactivé. Recommandé : notifications et appels au poignet app montre fermée, gratuitement (Réglages › Relais iPhone).")
             relayStatus.lastError != null -> Check("Relais iPhone", CheckLevel.FAIL, "Dernier envoi en échec : ${relayStatus.lastError}")
             relayStatus.lastOk > 0 -> Check("Relais iPhone", CheckLevel.OK, "Actif (${relayStatus.sentToday} envoi(s) aujourd'hui)")
             else -> Check("Relais iPhone", CheckLevel.INFO, "Actif — touchez « Envoyer un test » dans Réglages › Relais iPhone pour vérifier.")
         }
 
+        val tg = store.telegram.value
+        val tgStatus = fr.poignet.app.relay.TelegramRelay.status.value
+        out += when {
+            !tg.enabled -> Check("Relais Telegram", CheckLevel.INFO, "Désactivé. Montre seule, sans iPhone ni ordinateur : Réglages › Relais Telegram.")
+            tg.chatId == 0L -> Check("Relais Telegram", CheckLevel.WARN, "Activé mais pas encore associé : terminez les étapes dans Réglages › Relais Telegram.")
+            tgStatus.lastError != null -> Check("Relais Telegram", CheckLevel.FAIL, "Dernier envoi en échec : ${tgStatus.lastError}")
+            tgStatus.lastOk > 0 -> Check("Relais Telegram", CheckLevel.OK, "Actif (${tgStatus.sentToday} envoi(s) aujourd'hui)")
+            else -> Check("Relais Telegram", CheckLevel.INFO, "Actif — touchez « Envoyer un test » pour vérifier.")
+        }
+
         out += if (store.isPaired) Check("Jumelage", CheckLevel.OK, "Montre jumelée${if (w.model.isNotBlank()) " (${w.model}, watchOS ${w.os})" else ""}")
-        else Check("Jumelage", if (relay.enabled) CheckLevel.INFO else CheckLevel.FAIL,
-            if (relay.enabled) "App Poignet de la montre non jumelée (facultative avec le relais iPhone : elle ajoute réponses, musique, etc.)."
-            else "Aucune montre jumelée : scannez le QR code affiché par l'app Poignet sur la montre, ou activez le relais iPhone.")
+        else Check("Jumelage", if (store.anyRelay) CheckLevel.INFO else CheckLevel.FAIL,
+            if (store.anyRelay) "App Poignet de la montre non jumelée (facultative avec un relais : elle ajoute réponses, musique, etc.)."
+            else "Aucune montre jumelée : activez le relais Telegram (montre seule) ou le relais iPhone, ou scannez le QR code de l'app Poignet de la montre.")
 
         out += if (st.running) Check("Service en arrière-plan", CheckLevel.OK, "Actif")
         else Check("Service en arrière-plan", CheckLevel.FAIL, "Arrêté", { Intent(ctx, MainActivity::class.java).putExtra("restart", true) }, "Redémarrer")

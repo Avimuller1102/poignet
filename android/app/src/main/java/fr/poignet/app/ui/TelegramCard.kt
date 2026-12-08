@@ -1,0 +1,189 @@
+package fr.poignet.app.ui
+
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import fr.poignet.app.PoignetApp
+import fr.poignet.app.link.LinkService
+import fr.poignet.app.relay.TelegramRelay
+import fr.poignet.core.TelegramFormat
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
+
+/**
+ * Relais Telegram : la montre seule (sans iPhone ni ordinateur), via l'app Telegram autonome de l'Apple Watch.
+ * Utilisé dans l'assistant de démarrage et dans Réglages.
+ */
+@Composable
+fun TelegramCard() {
+    val ctx = LocalContext.current
+    val store = PoignetApp.instance.store
+    val scope = rememberCoroutineScope()
+    val p by store.telegram.collectAsState()
+    val st by TelegramRelay.status.collectAsState()
+    var token by remember { mutableStateOf(store.telegramToken.orEmpty()) }
+    var info by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var advanced by remember { mutableStateOf(false) }
+
+    Text(
+        "Gratuit, sans iPhone et sans ordinateur. L'app Telegram de l'Apple Watch fonctionne seule (watchOS 26) : ce téléphone " +
+            "lui envoie vos notifications et appels par un bot Telegram personnel. Elle s'installe depuis l'App Store de la montre " +
+            "et ne s'expire jamais. La montre doit avoir Internet : Wi-Fi connu, point d'accès de ce téléphone, ou forfait.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Activer le relais Telegram", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+        Switch(checked = p.enabled, onCheckedChange = { on ->
+            store.updateTelegram { it.copy(enabled = on) }
+            if (on) LinkService.start(ctx) else if (!store.isActive) LinkService.stop(ctx)
+        })
+    }
+    if (!p.enabled) return
+
+    Text("Une seule fois, environ 5 minutes :", fontWeight = FontWeight.Bold)
+    TgStep("1", "Sur la montre : App Store › cherchez « Telegram » › Obtenir. Ouvrez-la : un QR code s'affiche. " +
+        "Sur ce téléphone : Telegram › Paramètres › Appareils › « Associer un appareil », et scannez-le.") {
+        Text("Si l'app officielle refuse sans iPhone : « TGWatch » ou « Pigeon for Telegram » (App Store de la montre, lecture gratuite) se connectent aussi par QR code.",
+            style = MaterialTheme.typography.bodySmall)
+    }
+    TgStep("2", "Sur ce téléphone, dans Telegram : ouvrez @BotFather, envoyez /newbot, nommez-le « Poignet », choisissez un identifiant finissant par « bot ». Copiez le jeton qu'il donne.") {
+        TextButton(onClick = { open(ctx, "https://t.me/BotFather") }) { Text("Ouvrir @BotFather") }
+    }
+    TgStep("3", "Collez le jeton ici :")
+    OutlinedTextField(
+        value = token, onValueChange = { token = it.trim() }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        label = { Text("Jeton du bot (123456789:AA…)") },
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { paste(ctx)?.let { token = it.trim() } }) { Text("Coller") }
+        Button(enabled = !busy && TelegramFormat.isValidToken(token), onClick = {
+            busy = true
+            scope.launch {
+                when (val r = TelegramRelay.check(token)) {
+                    is TelegramRelay.Setup.Ok -> {
+                        store.telegramToken = token
+                        store.updateTelegram { it.copy(botName = r.name, botUsername = r.username, chatId = 0) }
+                        info = "✅ Bot « ${r.name} » trouvé. Étape suivante : ouvrez-le et touchez « Démarrer »."
+                    }
+                    is TelegramRelay.Setup.Error -> info = "⚠️ ${r.why}"
+                    else -> {}
+                }
+                busy = false
+            }
+        }) { Text("Vérifier") }
+    }
+    if (p.botUsername.isNotBlank()) {
+        TgStep("4", "Ouvrez votre bot et touchez « Démarrer », puis « Associer ».") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { open(ctx, "https://t.me/${p.botUsername}") }) { Text("Ouvrir @${p.botUsername}") }
+                Button(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        when (val r = TelegramRelay.link(store.telegramToken.orEmpty())) {
+                            is TelegramRelay.Setup.Linked -> {
+                                store.updateTelegram { it.copy(chatId = r.chatId) }
+                                info = "✅ Associé à ${r.who}. Touchez « Envoyer un test »."
+                                TelegramRelay.test(store)
+                            }
+                            is TelegramRelay.Setup.Error -> info = "⚠️ ${r.why}"
+                            else -> {}
+                        }
+                        busy = false
+                    }
+                }) { Text("Associer") }
+            }
+        }
+    }
+    TgStep("5", "Pour que ce téléphone ne sonne pas en double : dans Telegram, conversation du bot › ⋮ › Notifications › Personnaliser : " +
+        "son « Aucun », vibreur désactivé. Ne coupez pas complètement ses notifications : la montre serait coupée aussi. " +
+        "Poignet masque de toute façon ses messages sur ce téléphone.")
+    TgStep("6", "Hors de chez vous, donnez Internet à la montre : point d'accès de ce téléphone (guide d'installation, étape 6) ou forfait de la montre.")
+    info?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp)) }
+
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(enabled = p.chatId != 0L, onClick = { TelegramRelay.test(store) }) { Text("Envoyer un test") }
+        OutlinedButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Masquer les options" else "Options") }
+    }
+    val state = when {
+        p.chatId == 0L -> "Pas encore associé."
+        st.lastError != null -> "⚠️ ${st.lastError}"
+        st.lastOk > 0 -> "✅ Dernier envoi : ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(st.lastOk))} · ${st.sentToday} aujourd'hui"
+        else -> "Prêt. Aucun envoi pour l'instant."
+    }
+    Text(state, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+
+    if (advanced) {
+        TgToggle("Notifications des applications", null, p.notifications) { v -> store.updateTelegram { it.copy(notifications = v) } }
+        TgToggle("Appels (qui appelle, appels manqués)", null, p.calls) { v -> store.updateTelegram { it.copy(calls = v) } }
+        TgToggle("Mode discret", "N'envoie que le nom de l'application (« Nouveau message »), jamais le contenu.", p.discreet) { v ->
+            store.updateTelegram { it.copy(discreet = v) }
+        }
+        TgToggle("Pas de doublon avec l'app montre", "Quand l'app Poignet de la montre est connectée en direct, le relais se tait.", p.skipWhenWatchAppConnected) { v ->
+            store.updateTelegram { it.copy(skipWhenWatchAppConnected = v) }
+        }
+        Text(
+            "Confidentialité : les messages d'un bot ne sont pas chiffrés de bout en bout ; ils passent par les serveurs de Telegram " +
+                "comme vos discussions ordinaires (« cloud »). Pour ne rien y exposer : mode discret. Ne partagez jamais le jeton du bot.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun TgStep(n: String, text: String, extra: (@Composable () -> Unit)? = null) {
+    Row(Modifier.padding(vertical = 3.dp)) {
+        Text("$n.", fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 6.dp))
+        Column {
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            extra?.invoke()
+        }
+    }
+}
+
+@Composable
+private fun TgToggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+private fun paste(ctx: Context): String? =
+    ctx.getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
+
+private fun open(ctx: Context, url: String) {
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}

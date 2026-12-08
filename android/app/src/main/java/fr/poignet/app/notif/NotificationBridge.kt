@@ -62,6 +62,15 @@ class NotificationBridge : NotificationListenerService() {
         val store = PoignetApp.instance.store
         if (!store.isActive) return
 
+        // Relais Telegram : les messages du bot sont pour la montre. Sur le téléphone, on les masque et on ne
+        // les renvoie jamais (sinon boucle infinie).
+        val tg = store.telegram.value
+        if (tg.enabled && fr.poignet.core.TelegramFormat.isOwnBotNotification(
+                sbn.packageName, sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(), tg.botName)) {
+            runCatching { cancelNotification(sbn.key) }
+            return
+        }
+
         if (sbn.packageName in KnownApps.DIALERS) {
             // Notification d'appel du téléphone : on garde ses boutons Répondre/Refuser comme voie de secours.
             if (sbn.notification.category == Notification.CATEGORY_CALL) dialerCallKey = sbn.key
