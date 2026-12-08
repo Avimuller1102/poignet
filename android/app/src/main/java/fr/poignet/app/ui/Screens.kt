@@ -108,9 +108,18 @@ fun DashboardScreen(m: Modifier) {
     @Suppress("UNUSED_EXPRESSION") tick
 
     val recent = System.currentTimeMillis() - watch.lastSeen < 120_000
+    val tg by store.telegram.collectAsState()
+    val tgSt by fr.poignet.app.relay.TelegramRelay.status.collectAsState()
     val (color, label) = when {
         st.bleConnected -> Color(0xFF2E7D32) to "Connectée en Bluetooth"
         recent && st.lastTransport == Transport.LAN -> Color(0xFF1565C0) to "Connectée en Wi-Fi local"
+        // Relais Telegram (sans l'app Poignet de la montre) : c'est lui qui compte.
+        st.running && tg.enabled && tg.chatId != 0L && !store.isPaired -> when {
+            tgSt.lastError != null -> Color(0xFFC62828) to "Relais Telegram : ${tgSt.lastError}"
+            !tgSt.listening -> Color(0xFFEF8F00) to "Relais Telegram : en attente d'Internet"
+            else -> Color(0xFF2E7D32) to "Relais Telegram actif"
+        }
+        st.running && tg.enabled && tg.chatId == 0L && !store.isPaired -> Color(0xFFEF8F00) to "Relais Telegram : association à terminer (Réglages)"
         st.running && st.apns == "prêt" -> Color(0xFFEF8F00) to "En veille — livraison par push Apple"
         st.running -> Color(0xFFEF8F00) to "En attente de la montre"
         else -> Color(0xFFC62828) to "Service arrêté"
@@ -122,6 +131,11 @@ fun DashboardScreen(m: Modifier) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Dot(color); Spacer(Modifier.width(10.dp)); Text(label, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
                 Spacer(Modifier.height(8.dp))
                 Text("${watch.name.ifBlank { "Apple Watch" }}${if (watch.model.isNotBlank()) " · ${watch.model} · watchOS ${watch.os}" else ""}")
+                if (tg.enabled && !store.isPaired) Text(
+                    "Les lignes ci-dessous concernent l'app Poignet de la montre (facultative). Avec le relais Telegram, " +
+                        "les alertes passent par l'app Telegram de la montre. Montre qui ne vibre pas : Réglages › Relais Telegram › « Facultatif / à savoir ».",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 4.dp),
+                )
                 Text("Dernier contact : ${ago(watch.lastSeen)}${st.lastTransport?.let { " (${it.label})" } ?: ""}")
                 Text("Batterie montre : ${if (watch.battery >= 0) "${watch.battery} %${if (watch.charging) " ⚡" else ""}" else "inconnue"}")
                 Text("Bluetooth : ${st.ble} · Wi-Fi local : ${if (st.lanRunning) st.lanAddresses.firstOrNull() ?: "pas de réseau" else "arrêté"} · Push : ${st.apns}")

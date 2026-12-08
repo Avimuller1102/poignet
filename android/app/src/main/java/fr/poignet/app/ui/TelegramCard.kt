@@ -129,6 +129,10 @@ fun TelegramCard() {
     }
     TgStep("5", "Envoyer un test (bouton ci-dessous) : « Test réussi ✅ » doit arriver sur la montre. C'est tout, le reste est facultatif.")
     Text("Facultatif / à savoir :", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+    TgStep("•", "Le test s'affiche dans Telegram sur la montre, mais elle ne vibre pas ? Sur la montre : Réglages › Notifications › Telegram › Autoriser. " +
+        "Coupez Ne pas déranger, le mode Théâtre et le mode Silence ; portez la montre déverrouillée. Fermez Telegram sur les autres appareils pendant le test " +
+        "(Telegram n'alerte pas les autres appareils pendant que vous l'utilisez ailleurs). Si la montre est encore jumelée à un iPhone allumé, " +
+        "mettez cet iPhone en mode Avion. Sinon : redémarrez la montre, ou essayez « Pigeon for Telegram » ou « WatchGram for Telegram ».")
     TgStep("•", "Ce téléphone : Poignet efface tout seul les notifications du bot. Pour qu'il ne sonne même pas : Telegram › conversation du bot › " +
         "touchez son nom en haut › Notifications › Personnaliser › Son : Aucun, Vibration : Désactivée. Ce réglage ne concerne que les appareils Android.")
     TgStep("•", "iPad (et autres appareils Telegram) : si vous ne voulez pas y voir les messages du bot, sur l'iPad : Réglages › Notifications › Telegram › désactivez " +

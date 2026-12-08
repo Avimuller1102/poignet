@@ -512,6 +512,7 @@ class LinkService : LifecycleService() {
     }
 
     private fun summary(s: LinkState): String = when {
+        engine == null && store.telegram.value.enabled -> "Relais Telegram actif"
         engine == null -> "Relais iPhone actif"
         s.bleConnected -> "Montre connectée (Bluetooth)"
         s.lastTransport == Transport.LAN && System.currentTimeMillis() - s.lastSeen < 120_000 -> "Montre connectée (Wi-Fi local)"
