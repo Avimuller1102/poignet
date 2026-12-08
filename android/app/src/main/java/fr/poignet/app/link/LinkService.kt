@@ -127,8 +127,10 @@ class LinkService : LifecycleService() {
                 fr.poignet.core.TelegramFormat.Command.Reject -> callController.reject(c.cid)
                 fr.poignet.core.TelegramFormat.Command.Silence -> callController.silence()
                 is fr.poignet.core.TelegramFormat.Command.Sms -> {
-                    if (c.state == "ringing") callController.reject(c.cid)
-                    c.src == "gsm" && c.num.isNotBlank() && callController.sms(c.num, cmd.text)
+                    // Refuser l'appel seulement si le SMS peut vraiment partir.
+                    val canSms = c.src == "gsm" && c.num.isNotBlank()
+                    if (canSms && c.state == "ringing") callController.reject(c.cid)
+                    canSms && callController.sms(c.num, cmd.text)
                 }
             }
             override fun reply(notifId: String, action: Int, text: String) =
@@ -307,6 +309,7 @@ class LinkService : LifecycleService() {
             @Suppress("DEPRECATION")
             getSystemService(android.telephony.TelephonyManager::class.java).callState != android.telephony.TelephonyManager.CALL_STATE_IDLE
         }.getOrDefault(false)
+        var failed = false
         if (store.autoUpdate && U.canInstall(this) && !inCall && store.lastAutoUpdateTried != rel.versionCode) {
             store.lastAutoUpdateTried = rel.versionCode
             val ok = runCatching {
@@ -317,12 +320,17 @@ class LinkService : LifecycleService() {
             }
             if (ok.isSuccess) return
             Journal.w("mise à jour", "installation automatique impossible : ${ok.exceptionOrNull()?.message}")
+            failed = true
         }
         if (store.lastUpdateNotified == rel.versionCode) return
         store.lastUpdateNotified = rel.versionCode
         val pi = PendingIntent.getActivity(this, 9, Intent(this, MainActivity::class.java).putExtra("tab", 4), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val how = if (!U.canInstall(this)) "Touchez, puis autorisez « Installer des applis inconnues » pour Poignet : les suivantes s'installeront seules."
-            else "Réglages › Mise à jour de l'app › Installer maintenant"
+        val how = when {
+            !U.canInstall(this) -> "Touchez, puis autorisez « Installer des applis inconnues » pour Poignet : les suivantes s'installeront seules."
+            failed -> "L'installation automatique a échoué. Touchez › Installer maintenant. Sur Samsung, si rien ne se passe : " +
+                "Paramètres › Sécurité et confidentialité › Bloqueur automatique, désactivez-le le temps de la mise à jour."
+            else -> "Réglages › Mise à jour de l'app › Installer maintenant"
+        }
         getSystemService(android.app.NotificationManager::class.java).notify(44,
             NotificationCompat.Builder(this, PoignetApp.CH_ALERTS).setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle("Mise à jour de Poignet ${rel.versionName} disponible")
@@ -344,6 +352,8 @@ class LinkService : LifecycleService() {
 
     /** [allowPush] = false pour les réponses à la montre elle-même (elle est joignable, inutile de la réveiller). */
     fun deliverInternal(msg: Msg, allowPush: Boolean = true) {
+        // « Transférer les appels » désactivé : aucun appel ne part vers la montre, quelle que soit la liaison.
+        if (msg is CallEvent && !store.calls.value.forwardCalls) return
         // Relais iPhone : indépendant de l'app montre (fonctionne même sans elle).
         if (allowPush) {
             val direct = engine != null && isLive()
@@ -519,7 +529,9 @@ class LinkService : LifecycleService() {
             if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             else startForeground(1, n)
         } catch (e: Exception) {
-            Journal.e("liaison", "passage au premier plan refusé", e)
+            // Sans premier plan, Android tuerait l'app au bout de quelques secondes : on s'arrête proprement.
+            Journal.e("liaison", "passage au premier plan refusé (ouvrez Poignet pour relancer)", e)
+            stopSelf()
         }
     }
 
@@ -569,7 +581,8 @@ class LinkService : LifecycleService() {
 /** Relance automatique après un redémarrage du téléphone ou une mise à jour de l'app. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_LOCKED_BOOT_COMPLETED) return // stockage chiffré pas encore disponible
+        // Seulement les vrais événements système (le récepteur est exporté) ; LOCKED_BOOT : stockage chiffré pas encore prêt.
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         Journal.i("démarrage", "événement ${intent.action?.substringAfterLast('.')}")
         if (PoignetApp.instance.store.isActive) LinkService.start(context)
     }

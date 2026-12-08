@@ -66,7 +66,8 @@ object KnownApps {
     )
     val VOIP = mapOf(
         "com.whatsapp" to "whatsapp", "com.whatsapp.w4b" to "whatsapp",
-        "org.telegram.messenger" to "telegram", "org.thoughtcrime.securesms" to "signal",
+        "org.telegram.messenger" to "telegram", "org.telegram.messenger.web" to "telegram", "org.telegram.messenger.beta" to "telegram",
+        "org.thoughtcrime.securesms" to "signal", "im.molly.app" to "signal", "com.microsoft.teams" to "teams",
         "com.facebook.orca" to "messenger", "com.instagram.android" to "instagram",
         "com.skype.raider" to "skype", "com.google.android.apps.tachyon" to "meet",
         "com.discord" to "discord", "us.zoom.videomeetings" to "zoom", "com.viber.voip" to "viber",
@@ -116,18 +117,27 @@ class NotificationPolicy(private val clock: () -> Long = System::currentTimeMill
             // Entrant seulement si Android le dit (CallStyle), ou s'il y a un bouton « Répondre » et rien qui indique
             // un appel sortant / en cours. Un appel que VOUS passez (« Appel sortant », « Sonnerie… ») n'est jamais
             // annoncé comme entrant.
-            val words = (n.text + " " + n.bigText).lowercase()
-            val outgoingWords = listOf("sortant", "outgoing", "sonnerie", "ringing", "appel en cours", "ongoing", "calling", "en attente de réponse", "connexion")
             val incoming = when (n.callType) {
                 1 -> true
                 2, 3 -> false
-                else -> answer >= 0 && outgoingWords.none { it in words }
+                else -> answer >= 0 && looksIncoming((n.text + " " + n.bigText).lowercase())
             }
             if (!incoming) {
-                // Appel entrant décroché (sur le téléphone ou ailleurs) : on prévient la montre, une seule fois.
-                if (ringingKeys.remove(n.key)) {
+                if (answeredKeys.contains(n.key)) return Decision.Skip("appel en cours déjà signalé")
+                // Appel entrant décroché (sur le téléphone ou ailleurs) : même notification, ou nouvelle notification
+                // « en cours » de la même app (Telegram, WhatsApp… changent parfois d'identifiant). On le signale une fois,
+                // avec l'identifiant de l'appel qui sonnait.
+                val origin = when {
+                    ringing.containsKey(n.key) -> n.key
+                    else -> ringing.entries.firstOrNull { it.value == n.pkg }?.key
+                        ?: pendingMissed.entries.firstOrNull { it.value.first == n.pkg && clock() - it.value.second < 10_000 }?.key
+                }
+                if (origin != null) {
+                    ringing.remove(origin); pendingMissed.remove(origin)
+                    val cid = cidFor(origin)
                     answeredKeys += n.key
-                    return Decision.VoipCall(CallEvent(cid = idFor(n.key), state = "active", src = src, name = name, since = n.postTime, canAnswer = false),
+                    alias[n.key] = cid
+                    return Decision.VoipCall(CallEvent(cid = cid, state = "active", src = src, name = name, since = n.postTime, canAnswer = false),
                         null, decline.takeIf { it >= 0 })
                 }
                 return Decision.Skip("appel sortant ou en cours : rien à annoncer")
@@ -136,13 +146,15 @@ class NotificationPolicy(private val clock: () -> Long = System::currentTimeMill
             val prev = lastFingerprint[n.key]
             if (n.isOngoing && prev != null && prev.first == fp) return Decision.Skip("appel déjà signalé")
             remember(n.key, fp)
-            ringingKeys += n.key
+            ringing[n.key] = n.pkg
             return Decision.VoipCall(
                 CallEvent(cid = idFor(n.key), state = "ringing", src = src, name = name, since = n.postTime, canAnswer = answer >= 0),
                 answer.takeIf { it >= 0 }, decline.takeIf { it >= 0 },
             )
         }
 
+        // L'appel manqué est déjà signalé par Poignet lui-même (« Appel WhatsApp manqué ») : pas de doublon.
+        if (n.category == "missed_call" && prefs.forwardVoipCalls && n.pkg in KnownApps.VOIP) return Decision.Skip("appel manqué déjà signalé")
         if (n.isOngoing) return Decision.Skip("notification permanente")
         if (n.isGroupSummary) return Decision.Skip("résumé de groupe")
         if (n.isForegroundService) return Decision.Skip("service de premier plan")
@@ -156,8 +168,10 @@ class NotificationPolicy(private val clock: () -> Long = System::currentTimeMill
         val body: String
         val title: String
         if (n.messages.isNotEmpty()) {
-            val since = lastMessageTime[n.key] ?: 0L
-            val newer = n.messages.filter { it.time > since }
+            // Conversation jamais vue (premier message, ou Poignet redémarré) : seulement ce qui est récent, pas tout
+            // l'historique non lu.
+            val since = lastMessageTime[n.key] ?: (n.postTime - 60_000).coerceAtLeast(0)
+            val newer = n.messages.filter { it.time > since }.ifEmpty { if (lastMessageTime.containsKey(n.key)) emptyList() else n.messages.takeLast(1) }
             if (newer.isEmpty()) return Decision.Skip("mise à jour sans nouveau message")
             lastMessageTime[n.key] = newer.maxOf { it.time }
             // MessagingStyle : un expéditeur absent désigne l'utilisateur (sauf si l'app n'indique jamais d'expéditeur).
@@ -205,24 +219,38 @@ class NotificationPolicy(private val clock: () -> Long = System::currentTimeMill
         )
     }
 
-    private val ringingKeys = HashSet<String>()
+    /** Appels entrants qui sonnent : clé -> application. */
+    private val ringing = HashMap<String, String>()
+    /** Notifications d'appels en cours (décrochés). */
     private val answeredKeys = HashSet<String>()
+    /** Clé d'une notification « en cours » -> identifiant de l'appel qui sonnait (cid stable pour la montre). */
+    private val alias = HashMap<String, String>()
+    /** Appels dont la sonnerie a disparu : manqués, sauf si une notification « en cours » arrive juste après. */
+    private val pendingMissed = HashMap<String, Pair<String, Long>>()
+
+    @Synchronized
+    fun cidFor(key: String): String = alias[key] ?: idFor(key)
 
     /**
-     * Fin d'une notification d'appel VoIP : « missed » si l'appel entrant n'a jamais été décroché, « ended » s'il l'a
-     * été, null si ce n'était pas un appel entrant signalé (appel sortant : rien à dire à la montre).
+     * Fin d'une notification d'appel VoIP : « pending » si l'appel sonnait (manqué, à confirmer par [confirmMissed]
+     * après un court délai : l'app a pu remplacer la sonnerie par une notification « en cours »), « ended » s'il était
+     * décroché, null sinon (appel sortant : rien à dire à la montre).
      */
     @Synchronized
-    fun callEnded(key: String): String? = when {
-        ringingKeys.remove(key) -> "missed"
-        answeredKeys.remove(key) -> "ended"
-        else -> null
+    fun callEnded(key: String): String? {
+        ringing.remove(key)?.let { pkg -> pendingMissed[key] = pkg to clock(); return "pending" }
+        if (answeredKeys.remove(key)) { alias.remove(key); return "ended" }
+        return null
     }
+
+    /** true : l'appel est bien manqué (aucune notification « en cours » ne l'a repris entre-temps). */
+    @Synchronized
+    fun confirmMissed(key: String): Boolean = pendingMissed.remove(key) != null
 
     @Synchronized
     fun forget(key: String) {
+        // lastMessageTime est conservé : une conversation réaffichée ne renvoie pas les anciens messages.
         lastFingerprint.remove(key)
-        lastMessageTime.remove(key)
     }
 
     private fun remember(key: String, fp: Int) {
@@ -240,6 +268,13 @@ class NotificationPolicy(private val clock: () -> Long = System::currentTimeMill
     }
 
     companion object {
+        private val INCOMING_WORDS = listOf("entrant", "incoming", "vous appelle", "calling you", "is calling", "t'appelle", "appel de groupe entrant")
+        private val OUTGOING_WORDS = listOf("sortant", "outgoing", "sonnerie", "ringing", "appel en cours", "en cours", "ongoing",
+            "calling…", "calling...", "en attente de réponse", "connexion", "connecting")
+
+        /** Texte d'une notification d'appel : entrant, sauf mention claire d'un appel sortant ou en cours. */
+        fun looksIncoming(words: String): Boolean = INCOMING_WORDS.any { it in words } || OUTGOING_WORDS.none { it in words }
+
         /** Valeurs de Notification.Action.SEMANTIC_ACTION_* utiles. */
         const val SEMANTIC_CALL = 10
         /** Android n'a pas d'action sémantique « refuser » : valeur jamais émise, le refus est reconnu au libellé. */

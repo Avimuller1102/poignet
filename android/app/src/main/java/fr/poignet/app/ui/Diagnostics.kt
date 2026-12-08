@@ -64,8 +64,14 @@ object Diagnostics {
         else Check("Service en arrière-plan", CheckLevel.FAIL, "Arrêté", { Intent(ctx, MainActivity::class.java).putExtra("restart", true) }, "Redémarrer")
 
         out += if (NotificationBridge.isEnabled(ctx)) Check("Accès aux notifications", CheckLevel.OK, "Accordé")
-        else Check("Accès aux notifications", CheckLevel.FAIL, "Indispensable pour transférer les notifications et piloter la musique.",
+        else Check("Accès aux notifications", CheckLevel.FAIL, "Indispensable pour transférer les notifications et piloter la musique. Réglage grisé : Infos de l'appli › ⋮ › « Autoriser les paramètres restreints ».",
             { Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) })
+
+        val restricted = "Si Android affiche « accès refusé » : Infos de l'appli › ⋮ › « Autoriser les paramètres restreints », puis réessayez."
+        out += if (ctx.has(Manifest.permission.SEND_SMS)) Check("SMS", CheckLevel.OK, "Réponse SMS aux appels possible")
+        else Check("SMS", CheckLevel.WARN, "Sans elle, pas de réponse SMS depuis la montre. $restricted", { appSettings(ctx) }, "Infos de l'appli")
+        out += if (ctx.has(Manifest.permission.ANSWER_PHONE_CALLS) && ctx.has(Manifest.permission.READ_PHONE_STATE)) Check("Appels", CheckLevel.OK, "Décrocher / refuser depuis la montre possible")
+        else Check("Appels", CheckLevel.WARN, "Sans elle, ni appels annoncés ni décrocher depuis la montre. $restricted", { appSettings(ctx) }, "Infos de l'appli")
 
         val pm = ctx.getSystemService(PowerManager::class.java)
         out += if (pm.isIgnoringBatteryOptimizations(ctx.packageName)) Check("Optimisation de la batterie", CheckLevel.OK, "Poignet n'est pas mis en veille")

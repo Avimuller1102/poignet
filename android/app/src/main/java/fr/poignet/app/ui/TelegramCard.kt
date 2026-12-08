@@ -90,10 +90,17 @@ fun TelegramCard() {
             scope.launch {
                 when (val r = TelegramRelay.check(token)) {
                     is TelegramRelay.Setup.Ok -> {
+                        // Même bot déjà associé (simple re-vérification) : on garde l'association.
+                        val same = store.telegramToken?.trim() == token && p.botUsername == r.username && p.chatId != 0L
                         store.telegramToken = token
-                        store.updateTelegram { it.copy(botName = r.name, botUsername = r.username, chatId = 0) }
-                        info = "✅ Bot « ${r.name} » trouvé. Ouvrez-le et touchez « Démarrer » : l'association se fait toute seule."
-                        TelegramRelay.beginLinking(store)
+                        store.updateTelegram { it.copy(botName = r.name, botUsername = r.username, chatId = if (same) it.chatId else 0) }
+                        if (same) {
+                            info = "✅ Bot « ${r.name} » toujours associé."
+                            TelegramRelay.start(store)
+                        } else {
+                            info = "✅ Bot « ${r.name} » trouvé. Ouvrez-le et touchez « Démarrer » : l'association se fait toute seule."
+                            TelegramRelay.beginLinking(store)
+                        }
                     }
                     is TelegramRelay.Setup.Error -> info = "⚠️ ${r.why}"
                     else -> {}

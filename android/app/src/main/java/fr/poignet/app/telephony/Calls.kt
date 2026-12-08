@@ -61,39 +61,68 @@ class CallMonitor(private val ctx: Context, private val emit: (CallEvent) -> Uni
         runCatching { tm?.listen(listener, PhoneStateListener.LISTEN_NONE) }
     }
 
+    /** Appel en attente (deuxième appel qui sonne pendant une communication). */
+    private var waiting: CallEvent? = null
+
     private fun handle(state: Int, number: String) {
+        if (state == lastState && state != TelephonyManager.CALL_STATE_RINGING) return
         val now = System.currentTimeMillis()
+        val out = ArrayList<CallEvent>()
         when (state) {
             TelephonyManager.CALL_STATE_RINGING -> {
-                wasAnswered = false
+                if (state == lastState && (current?.state == "ringing" || waiting != null)) return // même appel signalé deux fois
                 val (name, photo) = Contacts.lookup(ctx, number)
-                current = CallEvent(cid = "gsm-$now", state = "ringing", src = "gsm", name = name, num = number, photo = photo, since = now,
+                val ev = CallEvent(cid = "gsm-$now", state = "ringing", src = "gsm", name = name, num = number, photo = photo, since = now,
                     canAnswer = ctx.has(Manifest.permission.ANSWER_PHONE_CALLS))
+                if (lastState == TelephonyManager.CALL_STATE_OFFHOOK && current != null) {
+                    waiting = ev // double appel : la communication en cours continue
+                } else {
+                    wasAnswered = false
+                    current = ev
+                }
+                rejectedByUs = false
+                out += ev
                 Journal.i("appels", "appel entrant${if (number.isEmpty()) " (numéro masqué ou autorisation Journal d'appels absente)" else ""}")
             }
             TelephonyManager.CALL_STATE_OFFHOOK -> {
+                val w = waiting
                 val c = current
-                current = if (c != null && lastState == TelephonyManager.CALL_STATE_RINGING) {
-                    wasAnswered = true
-                    c.copy(state = "active", since = now)
-                } else {
-                    val (name, photo) = Contacts.lookup(ctx, number)
-                    CallEvent(cid = "gsm-$now", state = "active", src = "gsm", name = name, num = number, photo = photo, since = now, canAnswer = false)
+                when {
+                    // Fin de la sonnerie d'un double appel : décroché (mise en attente) ou refusé, Android ne le dit pas.
+                    // On ferme simplement l'alerte (« terminé ») sans annoncer d'appel manqué.
+                    w != null -> { out += w.copy(state = "ended", photo = null); waiting = null }
+                    c != null && lastState == TelephonyManager.CALL_STATE_RINGING -> {
+                        wasAnswered = true
+                        current = c.copy(state = "active", since = now); out += current!!
+                    }
+                    else -> {
+                        // Appel que VOUS passez : « dialing », jamais « entrant ».
+                        val (name, photo) = Contacts.lookup(ctx, number)
+                        current = CallEvent(cid = "gsm-$now", state = "dialing", src = "gsm", name = name, num = number, photo = photo, since = now, canAnswer = false)
+                        out += current!!
+                    }
                 }
             }
             TelephonyManager.CALL_STATE_IDLE -> {
-                val c = current
-                current = if (c != null) c.copy(state = if (lastState == TelephonyManager.CALL_STATE_RINGING && !wasAnswered) "missed" else "ended", photo = null) else null
+                waiting?.let { out += it.copy(state = if (rejectedByUs) "ended" else "missed", photo = null) }
+                waiting = null
+                current?.let { c ->
+                    val unanswered = lastState == TelephonyManager.CALL_STATE_RINGING && !wasAnswered && c.state == "ringing"
+                    // Refusé volontairement (montre ou téléphone via Poignet) : pas « manqué ».
+                    out += c.copy(state = if (unanswered && !rejectedByUs) "missed" else "ended", photo = null)
+                }
+                current = null
+                rejectedByUs = false
             }
         }
         lastState = state
-        current?.let(emit)
-        if (state == TelephonyManager.CALL_STATE_IDLE) {
-            current = null
-            onLogChanged()
-        }
+        out.forEach(emit)
+        if (state == TelephonyManager.CALL_STATE_IDLE) onLogChanged()
     }
 }
+
+/** Refus demandé par Poignet (montre) : l'appel qui se termine n'est pas « manqué ». */
+@Volatile var rejectedByUs = false
 
 object Contacts {
     /** Nom et miniature (JPEG base64url) d'un numéro, si l'autorisation Contacts est accordée. */
@@ -126,8 +155,15 @@ class CallController(private val ctx: Context) {
 
     /** [speakerIfNoHeadset] : décroché depuis la montre, téléphone peut-être loin de l'oreille → haut-parleur, sauf écouteurs Bluetooth. */
     fun accept(cid: String?, speakerIfNoHeadset: Boolean = false): Boolean {
-        if (cid != null && !cid.startsWith("gsm-")) return NotificationBridge.instance?.voipAnswer(cid, true) == true
         var ok = false
+        if (cid != null && !cid.startsWith("gsm-")) {
+            ok = NotificationBridge.instance?.voipAnswer(cid, true) == true
+            if (ok && (PoignetApp.instance.store.calls.value.speakerOnAnswer || (speakerIfNoHeadset && !hasHeadset()))) {
+                // L'audio VoIP s'établit après la réponse : on bascule le haut-parleur un peu plus tard.
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ speaker(true) }, 1500)
+            }
+            return ok
+        }
         if (ctx.has(Manifest.permission.ANSWER_PHONE_CALLS)) {
             ok = runCatching { @Suppress("DEPRECATION") telecom?.acceptRingingCall(); true }.getOrDefault(false)
         }
@@ -139,6 +175,7 @@ class CallController(private val ctx: Context) {
 
     fun reject(cid: String?): Boolean {
         if (cid != null && !cid.startsWith("gsm-")) return NotificationBridge.instance?.voipAnswer(cid, false) == true
+        rejectedByUs = true
         var ok = false
         if (Build.VERSION.SDK_INT >= 28 && ctx.has(Manifest.permission.ANSWER_PHONE_CALLS)) {
             ok = runCatching { @Suppress("DEPRECATION") telecom?.endCall() == true }.getOrDefault(false)

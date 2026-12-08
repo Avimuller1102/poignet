@@ -107,11 +107,17 @@ class NotificationBridge : NotificationListenerService() {
         if (sbn.packageName in KnownApps.DIALERS && sbn.key == dialerCallKey) dialerCallKey = null
         policy.forget(sbn.key)
         val id = policy.idFor(sbn.key)
+        val cid = policy.cidFor(sbn.key)
         val ended = policy.callEnded(sbn.key)
-        val known = voipCalls.remove(id)
-        if (ended != null || known != null) {
-            LinkService.deliver(this, CallEvent(cid = id, state = ended ?: "ended", src = KnownApps.VOIP[sbn.packageName] ?: "other",
-                name = sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()))
+        val known = voipCalls.remove(cid)
+        val src = KnownApps.VOIP[sbn.packageName] ?: "other"
+        val name = sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        when {
+            // La sonnerie a disparu : manqué… sauf si l'app la remplace par « appel en cours » dans les 3 s.
+            ended == "pending" -> android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (policy.confirmMissed(sbn.key)) LinkService.deliver(this, CallEvent(cid = cid, state = "missed", src = src, name = name))
+            }, 3000)
+            ended != null || known != null -> LinkService.deliver(this, CallEvent(cid = cid, state = "ended", src = src, name = name))
         }
         if (forwarded.remove(id) != null && reason != REASON_LISTENER_CANCEL) {
             LinkService.deliver(this, Remove(id))

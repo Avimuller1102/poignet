@@ -55,7 +55,10 @@ jobs:
           POIGNET_UPDATE_REPO: ${{ env.TARGET_REPO }}
         run: |
           export POIGNET_VERSION_NAME="${POIGNET_VERSION_NAME#v}"
-          export POIGNET_VERSION_CODE=$(( ${{ github.run_number }} + 100 ))
+          # versionCode tiré du numéro de version (1.1.3 -> 10103) : toujours croissant, identique si on relance.
+          IFS=. read -r MA MI PA <<< "${POIGNET_VERSION_NAME%%-*}"
+          export POIGNET_VERSION_CODE=$(( ${MA:-0} * 10000 + ${MI:-0} * 100 + ${PA:-0} ))
+          if [ "$POIGNET_VERSION_CODE" -le 200 ]; then echo "versionCode trop petit ($POIGNET_VERSION_CODE)"; exit 1; fi
           echo "CODE=$POIGNET_VERSION_CODE" >> "$GITHUB_ENV"
           echo "NAME=$POIGNET_VERSION_NAME" >> "$GITHUB_ENV"
           echo "name=$POIGNET_VERSION_NAME" >> "$GITHUB_OUTPUT"

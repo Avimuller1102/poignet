@@ -147,6 +147,7 @@ private fun PermissionsStep() {
     val phone = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS)
     PermRow("Téléphone, journal d'appels, contacts", "Nom de l'appelant, décrocher/refuser, appeler, historique.", granted(*phone)) { launcher.launch(phone) }
     PermRow("SMS", "Répondre par SMS à un appel manqué.", granted(Manifest.permission.SEND_SMS)) { launcher.launch(arrayOf(Manifest.permission.SEND_SMS)) }
+    if (!granted(Manifest.permission.SEND_SMS, Manifest.permission.READ_CALL_LOG) || !NotificationBridge.isEnabled(ctx)) RestrictedHelp()
     PermRow("Calendrier", "Agenda et rappels sur la montre.", granted(Manifest.permission.READ_CALENDAR)) { launcher.launch(arrayOf(Manifest.permission.READ_CALENDAR)) }
     PermRow("Appareil photo", "Scanner le QR code et télécommande photo.", granted(Manifest.permission.CAMERA)) { launcher.launch(arrayOf(Manifest.permission.CAMERA)) }
     val pm = ctx.getSystemService(PowerManager::class.java)
@@ -156,6 +157,32 @@ private fun PermissionsStep() {
     }
     PermRow("Fonctionner en arrière-plan", "Empêche Samsung de mettre Poignet en veille (écran éteint).", pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
         ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
+    }
+}
+
+/**
+ * Android 13+ bloque SMS, journal d'appels et accès aux notifications pour une app installée hors Play Store
+ * (« L'appli s'est vu refuser l'accès… »). Le déblocage est manuel, une seule fois.
+ */
+@Composable
+fun RestrictedHelp() {
+    val ctx = LocalContext.current
+    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Message « accès refusé » ou réglage grisé ?", fontWeight = FontWeight.SemiBold)
+            Text(
+                "C'est normal pour une app installée hors Play Store. Une seule fois : touchez le bouton ci-dessous › ⋮ (en haut à droite) › " +
+                    "« Autoriser les paramètres restreints » › confirmez avec votre code. Revenez ici et touchez à nouveau « Autoriser ». " +
+                    "Si le ⋮ n'apparaît pas : touchez d'abord « Autoriser » sur la ligne SMS une fois, puis revenez.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedButton(onClick = {
+                runCatching {
+                    ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }, modifier = Modifier.padding(top = 6.dp)) { Text("Ouvrir les infos de Poignet") }
+        }
     }
 }
 

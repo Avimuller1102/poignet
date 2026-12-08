@@ -144,7 +144,8 @@ class PolicyTest {
         assertEquals("ended", policy.callEnded("c9"))
         // Non décroché : appel manqué.
         decide(ring.copy(key = "c10"))
-        assertEquals("missed", policy.callEnded("c10"))
+        assertEquals("pending", policy.callEnded("c10"))
+        assertTrue("non décroché : manqué", policy.confirmMissed("c10"))
         // CallStyle type 1 = entrant.
         assertEquals("ringing", (decide(ring.copy(key = "c11", text = "", callType = 1)) as Decision.VoipCall).call.state)
     }
@@ -153,5 +154,37 @@ class PolicyTest {
     fun stableIds() {
         assertEquals(policy.idFor("abc"), policy.idFor("abc"))
         assertEquals(16, policy.idFor("abc").length)
+    }
+
+    @Test
+    fun answeredCallWithNewNotificationIsNotMissed() {
+        // Telegram : la sonnerie (clé t1) est remplacée par « appel en cours » (clé t2).
+        val ring = NotificationInput("t1", "org.telegram.messenger", "Telegram", title = "Léa", text = "Appel Telegram entrant", category = "call", isOngoing = true,
+            actions = listOf(ActionInput("Refuser", false), ActionInput("Répondre", false)))
+        val r = decide(ring) as Decision.VoipCall
+        assertEquals("pending", policy.callEnded("t1"))
+        val ongoing = ring.copy(key = "t2", text = "Appel Telegram en cours", actions = listOf(ActionInput("Raccrocher", false)))
+        val a = decide(ongoing) as Decision.VoipCall
+        assertEquals("active", a.call.state)
+        assertEquals("même appel pour la montre", r.call.cid, a.call.cid)
+        assertTrue("pas d'appel manqué", !policy.confirmMissed("t1"))
+        assertEquals(r.call.cid, policy.cidFor("t2"))
+        assertEquals("ended", policy.callEnded("t2"))
+    }
+
+    @Test
+    fun incomingWordsWinOverOutgoingOnes() {
+        assertTrue(NotificationPolicy.looksIncoming("léa vous appelle…"))
+        assertTrue(NotificationPolicy.looksIncoming("léa is calling you"))
+        assertTrue(NotificationPolicy.looksIncoming("appel vidéo entrant"))
+        assertTrue(!NotificationPolicy.looksIncoming("calling…"))
+        assertTrue(!NotificationPolicy.looksIncoming("appel vocal sortant"))
+        assertTrue(!NotificationPolicy.looksIncoming("appel whatsapp en cours"))
+    }
+
+    @Test
+    fun missedCallNotificationOfVoipAppIsNotDuplicated() {
+        val n = NotificationInput("m1", "com.whatsapp", "WhatsApp", title = "Léa", text = "Appel vocal manqué", category = "missed_call")
+        assertTrue(decide(n) is Decision.Skip)
     }
 }

@@ -73,6 +73,8 @@ object RelayFormat {
         val via = when (c.src) {
             "gsm" -> ""
             "whatsapp" -> " WhatsApp"; "telegram" -> " Telegram"; "signal" -> " Signal"; "messenger" -> " Messenger"
+            "instagram" -> " Instagram"; "meet" -> " Meet"; "discord" -> " Discord"; "zoom" -> " Zoom"; "viber" -> " Viber"
+            "skype" -> " Skype"; "teams" -> " Teams"
             else -> " (application)"
         }
         return when (c.state) {
