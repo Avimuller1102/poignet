@@ -5,20 +5,38 @@
 #  AUQUEL LA MONTRE EST JUMELÉE branché au Mac en USB, montre au poignet, déverrouillée.
 #  Relancez simplement ce fichier pour mettre à jour ou réinstaller (compte gratuit : tous les 7 jours).
 #  Option : --verifier  -> compile pour le simulateur sans signature (contrôle, aucune montre requise).
+#  Option : --auto      -> renouvellement sans aucune question (lancé par scripts/renouvellement-auto-mac.sh) :
+#                          ne fait rien si le dernier renouvellement réussi a moins de 4 jours.
 # ─────────────────────────────────────────────────────────────────────────────
 set -uo pipefail
 cd "$(dirname "$0")/watch" || exit 1
 WATCH_DIR="$(pwd)"
 TOOLS="$WATCH_DIR/.outils"
 MODE="${1:-}"
+AUTO=0; [ "$MODE" = "--auto" ] && AUTO=1
+STAMP="$TOOLS/dernier-renouvellement"
+notifier() { [ "$AUTO" = 1 ] && osascript -e "display notification \"$1\" with title \"Poignet\"" >/dev/null 2>&1; true; }
 
 bleu() { printf "\n\033[1;34m▶ %s\033[0m\n" "$*"; }
 ok()   { printf "\033[1;32m✔ %s\033[0m\n" "$*"; }
 info() { printf "  %s\n" "$*"; }
-stop() { printf "\n\033[1;31m✖ %s\033[0m\n" "$*"; [ "$MODE" = "--verifier" ] || read -r -p "Appuyez sur Entrée pour fermer…" _; exit 1; }
-attendre() { [ "$MODE" = "--verifier" ] && return; read -r -p "  Puis appuyez sur Entrée pour continuer…" _; }
+stop() {
+  printf "\n\033[1;31m✖ %s\033[0m\n" "$*"
+  notifier "Renouvellement de l'app montre impossible : $*"
+  [ "$MODE" = "--verifier" ] || [ "$AUTO" = 1 ] || read -r -p "Appuyez sur Entrée pour fermer…" _
+  exit 1
+}
+attendre() {
+  [ "$MODE" = "--verifier" ] && return
+  [ "$AUTO" = 1 ] && stop "Intervention nécessaire : lancez l'installeur à la main une fois."
+  read -r -p "  Puis appuyez sur Entrée pour continuer…" _
+}
 
 [ "$(uname)" = "Darwin" ] || stop "Ce programme doit être lancé sur un Mac."
+if [ "$AUTO" = 1 ]; then
+  echo "── $(date) : renouvellement automatique"
+  if [ -f "$STAMP" ] && [ -z "$(find "$STAMP" -mtime +3 2>/dev/null)" ]; then echo "Dernier renouvellement récent : rien à faire."; exit 0; fi
+fi
 
 # 1. Xcode ────────────────────────────────────────────────────────────────────
 bleu "1/6 Vérification de Xcode"
@@ -30,6 +48,7 @@ if ! xcodebuild -version >/dev/null 2>&1; then
 fi
 ok "$(xcodebuild -version | head -1)"
 if ! xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1; then
+  [ "$AUTO" = 1 ] && stop "Xcode doit finir son installation : ouvrez-le une fois."
   info "Finalisation de l'installation de Xcode (mot de passe administrateur du Mac demandé)…"
   sudo xcodebuild -license accept && sudo xcodebuild -runFirstLaunch || stop "Ouvrez Xcode une fois, acceptez la licence, puis relancez."
 fi
@@ -90,13 +109,18 @@ TEAMS="$(read_teams)"
 while [ -z "$TEAMS" ]; do
   info "Aucun compte Apple trouvé dans Xcode. Xcode va s'ouvrir :"
   info "  Xcode › Réglages… (⌘,) › Comptes › « + » › Apple ID › connectez-vous avec VOTRE identifiant Apple."
-  open -a Xcode
+  [ "$AUTO" = 1 ] || open -a Xcode
   attendre
   TEAMS="$(read_teams)"
 done
 COUNT="$(printf "%s\n" "$TEAMS" | wc -l | tr -d ' ')"
 CHOICE=1
-if [ "$COUNT" -gt 1 ]; then
+SAVED_TEAM="$(sed -n 's/^DEVELOPMENT_TEAM *= *//p' Local.xcconfig 2>/dev/null | tail -1)"
+if [ "$AUTO" = 1 ] && [ -n "$SAVED_TEAM" ]; then
+  CHOICE="$(printf "%s\n" "$TEAMS" | awk -F'\t' -v t="$SAVED_TEAM" '$1==t { print NR; exit }')"
+  [ -n "$CHOICE" ] || stop "L'équipe $SAVED_TEAM n'est plus dans Xcode › Réglages › Comptes."
+elif [ "$COUNT" -gt 1 ]; then
+  [ "$AUTO" = 1 ] && stop "Plusieurs équipes Apple : lancez l'installeur à la main une fois pour choisir."
   info "Plusieurs équipes trouvées :"
   printf "%s\n" "$TEAMS" | awk -F'\t' '{ printf "    %d) %s %s\n", NR, $3, ($2=="1" ? "(gratuit)" : "(payant)") }'
   read -r -p "  Numéro de l'équipe à utiliser [1] : " CHOICE; CHOICE="${CHOICE:-1}"
@@ -147,7 +171,7 @@ while [ -z "$WATCH" ]; do
   info "  3. Montre au poignet, déverrouillée, sur son chargeur si possible."
   info "  4. La première fois : Xcode › Window › Devices and Simulators doit afficher la montre (peut prendre"
   info "     quelques minutes : « Preparing Apple Watch »)."
-  open -a Xcode
+  [ "$AUTO" = 1 ] || open -a Xcode
   attendre
   WATCH="$(find_watch)"
 done
@@ -158,8 +182,19 @@ ok "Montre trouvée : $NAME"
 bleu "5/6 Compilation (quelques minutes la première fois)"
 "$XCODEGEN" generate --spec "$SPEC" --quiet || stop "Génération du projet impossible."
 DEST="id=$UDID"; [ -n "$UDID" ] || DEST="generic/platform=watchOS"
-if ! xcodebuild -quiet -project Poignet.xcodeproj -scheme Poignet -configuration Release -destination "$DEST" \
-     -derivedDataPath "$WATCH_DIR/build" -allowProvisioningUpdates build; then
+build_signed() {
+  xcodebuild -quiet -project Poignet.xcodeproj -scheme Poignet -configuration Release -destination "$DEST" \
+    -derivedDataPath "$WATCH_DIR/build" -allowProvisioningUpdates "$@" build
+}
+BUILT=0
+if build_signed; then BUILT=1
+elif [ "$FREE" = "1" ]; then
+  # Rare : équipe gratuite à qui Apple refuse l'autorisation Santé. On recompile sans aucune autorisation :
+  # tout fonctionne, sauf le mode « Toujours actif » (le relais iPhone reste la solution app fermée).
+  info "Signature avec l'autorisation Santé refusée : nouvel essai sans (mode « Toujours actif » indisponible)."
+  build_signed CODE_SIGN_ENTITLEMENTS= && BUILT=1
+fi
+if [ "$BUILT" != "1" ]; then
   info "Échec de la compilation signée. Causes fréquentes :"
   info "  • compte Apple non connecté dans Xcode › Réglages › Comptes ;"
   info "  • compte gratuit : limite de 3 apps installées par vous (supprimez-en une sur la montre) ;"
@@ -175,10 +210,12 @@ bleu "6/6 Installation sur la montre (gardez-la près de l'iPhone)"
 if ! xcrun devicectl device install app --device "$DEVICE_ID" "$APP"; then
   info "L'installation automatique a échoué. Solution manuelle : Xcode va s'ouvrir sur le projet ;"
   info "choisissez « Poignet » et votre montre en haut de la fenêtre, puis ▶ (Product › Run)."
-  open Poignet.xcodeproj
+  [ "$AUTO" = 1 ] || open Poignet.xcodeproj
   stop "Installation à terminer dans Xcode."
 fi
 ok "Poignet est installé sur $NAME !"
+mkdir -p "$TOOLS" && touch "$STAMP"
+if [ "$AUTO" = 1 ]; then notifier "App montre renouvelée pour 7 jours."; exit 0; fi
 cat <<TXT
 
   Ensuite, sur la montre :
@@ -187,6 +224,10 @@ cat <<TXT
    • Touchez « Commencer » : un QR code s'affiche.
   Sur le téléphone Android : ouvrez Poignet et scannez ce QR code.
 TXT
-[ "$FREE" = "1" ] && printf "\n  Compte gratuit : relancez ce programme dans 6 jours pour prolonger l'app (2 minutes).\n"
+if [ "$FREE" = "1" ]; then
+  printf "\n  Compte gratuit : l'app expire dans 7 jours (la montre vous prévient la veille)."
+  printf "\n  Pour ne plus y penser : ./scripts/renouvellement-auto-mac.sh installe un renouvellement automatique"
+  printf "\n  tous les 5 jours sur ce Mac (Mac allumé, iPhone sur le même Wi-Fi).\n"
+fi
 echo
 read -r -p "Terminé. Appuyez sur Entrée pour fermer…" _

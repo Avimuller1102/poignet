@@ -11,9 +11,16 @@ implémenté, dépend d'un comportement radio/système qui doit être validé su
 | Parler dans la montre pendant un appel GSM | Android réserve la capture de l'audio d'appel (`CAPTURE_AUDIO_OUTPUT`, source `VOICE_CALL`/`VOICE_DOWNLINK`) aux applications système ; watchOS n'expose aucun profil audio Bluetooth (HFP) aux apps tierces et sa téléphonie est réservée à l'iPhone jumelé. La montre sert de **télécommande** (décrocher, refuser, raccrocher, SMS) ; l'audio reste sur le téléphone ou un casque. |
 | Parler dans la montre pendant un appel WhatsApp | WhatsApp ne permet pas d'autre terminal audio qu'un périphérique Bluetooth du téléphone. |
 | Notifications « natives » iPhone (synchronisation système, Ne pas déranger miroir, cadrans/complications de l'iPhone) | Réservées au jumelage natif Apple. |
-| Réception app fermée sans compte développeur payant | watchOS ne réveille une app tierce que par push APNs, qui exige une clé de compte payant. |
 | Activation de la montre et installation de l'app montre sans iPhone | Exigence d'Apple ; aucun contournement n'est tenté. (Les mises à jour de watchOS, elles, se font depuis la montre.) |
 | Liste complète des alarmes Android | Android n'expose que la **prochaine** alarme (`AlarmManager.getNextAlarmClock`). |
+
+## Contourné gratuitement
+
+| Limite Apple | Contournement | Contrepartie |
+|---|---|---|
+| Réception app fermée sans compte payant (pas de push APNs) | **Relais iPhone** : l'app ntfy de l'iPhone reçoit les alertes, watchOS les recopie sur la montre | iPhone allumé et connecté ; pas de décrochage depuis la montre ; contenu lisible par ntfy.sh (sauf mode discret / serveur personnel) |
+| Idem | **Toujours actif** : séance d'entraînement jamais enregistrée qui garde l'app en vie | Batterie ; une seule séance à la fois ; indisponible avec une installation WatchBridge |
+| Signature de 7 jours (compte gratuit) | Mac : renouvellement automatique (`renouvellement-auto-mac.sh`) ; PC : WatchBridge en 2 clics ; rappel sur la montre la veille | Mac ou PC allumé, iPhone sur le même Wi-Fi |
 
 ## Expérimental (à valider sur montre)
 
@@ -29,12 +36,15 @@ implémenté, dépend d'un comportement radio/système qui doit être validé su
 | Appareil photo | L'écran du téléphone doit pouvoir s'allumer (Android 10+ restreint le lancement d'activités en arrière-plan) |
 | Santé → Health Connect | Correspondance des types et unités ; Health Connect doit être installé/à jour |
 | Haut-parleur pendant un appel | Bascule audio non garantie sur toutes les surcouches |
+| Relais iPhone loin de l'iPhone (montre GPS en Wi-Fi) | Recopie des alertes de l'iPhone par Internet : documentée par Apple pour les montres Cellular, à vérifier en Wi-Fi |
+| Toujours actif | Maintien de la liaison Bluetooth en arrière-plan pendant la séance (le Wi-Fi local prend le relais sinon) ; autonomie réelle |
+| Installation WatchBridge | Outil jeune (0.1.x) ; installation sur la montre validée par son auteur sur quelques combinaisons iOS/watchOS |
 
 ## Contraintes de fonctionnement
 
 - **App montre ouverte** : liaison directe Bluetooth/Wi-Fi, latence < 1 s.
-- **App montre fermée** : seulement via push (compte payant). Les données volumineuses (contacts, agenda) se synchronisent à l'ouverture.
+- **App montre fermée** : push (compte payant), ou relais iPhone / Toujours actif (gratuits). Les données volumineuses (contacts, agenda) se synchronisent à l'ouverture.
 - **Vibration continue d'appel** : watchOS n'autorise pas une app à vibrer en boucle en arrière-plan ; app fermée, c'est la notification système (son/vibration de catégorie « sensible au temps ») qui alerte.
-- **Compte gratuit** : réinstallation tous les 7 jours depuis un Mac.
+- **Compte gratuit** : l'app montre expire tous les 7 jours : renouvellement automatique (Mac) ou WatchBridge (PC), rappel la veille sur la montre.
 - **Taille des push** : 4 Ko chez Apple ; les images ne passent que par Bluetooth/Wi-Fi.
 - **Confidentialité** : Apple voit qu'un push est envoyé à la montre (horodatage, taille), jamais son contenu (chiffré de bout en bout).

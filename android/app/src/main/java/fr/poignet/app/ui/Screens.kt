@@ -288,6 +288,7 @@ fun SettingsScreen(m: Modifier, onRepair: () -> Unit) {
     }
     Column(m.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Réglages", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Section("Relais iPhone (recommandé)") { RelayCard() }
         Section("Canaux de liaison") {
             ToggleRow("Bluetooth LE", "Direct, sans Internet, quand l'app montre est ouverte.", f.ble) { v -> store.updateFeatures { it.copy(ble = v) }; LinkService.restart(ctx) }
             ToggleRow("Wi-Fi local / point d'accès", "Direct via le réseau local, port 47320.", f.lan) { v -> store.updateFeatures { it.copy(lan = v) }; LinkService.restart(ctx) }

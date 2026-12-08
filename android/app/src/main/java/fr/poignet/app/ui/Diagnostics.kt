@@ -34,8 +34,20 @@ object Diagnostics {
         out += Check("Téléphone", CheckLevel.INFO, "$model — Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})" +
             if (Build.MODEL.startsWith("SM-A16")) " — Galaxy A16 détecté" else "")
 
+        val relay = store.relay.value
+        val relayStatus = fr.poignet.app.relay.IphoneRelay.status.value
+        out += when {
+            !relay.enabled -> Check("Relais iPhone", if (store.isPaired) CheckLevel.INFO else CheckLevel.WARN,
+                "Désactivé. Recommandé : notifications et appels au poignet app montre fermée, gratuitement (Réglages › Relais iPhone).")
+            relayStatus.lastError != null -> Check("Relais iPhone", CheckLevel.FAIL, "Dernier envoi en échec : ${relayStatus.lastError}")
+            relayStatus.lastOk > 0 -> Check("Relais iPhone", CheckLevel.OK, "Actif (${relayStatus.sentToday} envoi(s) aujourd'hui)")
+            else -> Check("Relais iPhone", CheckLevel.INFO, "Actif — touchez « Envoyer un test » dans Réglages › Relais iPhone pour vérifier.")
+        }
+
         out += if (store.isPaired) Check("Jumelage", CheckLevel.OK, "Montre jumelée${if (w.model.isNotBlank()) " (${w.model}, watchOS ${w.os})" else ""}")
-        else Check("Jumelage", CheckLevel.FAIL, "Aucune montre jumelée : scannez le QR code affiché par l'app Poignet sur la montre.")
+        else Check("Jumelage", if (relay.enabled) CheckLevel.INFO else CheckLevel.FAIL,
+            if (relay.enabled) "App Poignet de la montre non jumelée (facultative avec le relais iPhone : elle ajoute réponses, musique, etc.)."
+            else "Aucune montre jumelée : scannez le QR code affiché par l'app Poignet sur la montre, ou activez le relais iPhone.")
 
         out += if (st.running) Check("Service en arrière-plan", CheckLevel.OK, "Actif")
         else Check("Service en arrière-plan", CheckLevel.FAIL, "Arrêté", { Intent(ctx, MainActivity::class.java).putExtra("restart", true) }, "Redémarrer")

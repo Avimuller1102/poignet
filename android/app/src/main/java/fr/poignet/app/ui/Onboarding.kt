@@ -70,7 +70,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             if (step > 0) TextButton(onClick = { step-- }) { Text("Retour") } else Spacer(Modifier)
-            val canNext = step != 2 || PoignetApp.instance.store.isPaired
+            val canNext = step != 2 || PoignetApp.instance.store.isActive
             Button(enabled = canNext, onClick = { if (step < steps - 1) step++ else onDone() }) {
                 Text(if (step < steps - 1) "Continuer" else "Terminer")
             }
@@ -192,7 +192,15 @@ private fun PairStep(onPaired: () -> Unit) {
         r.data?.getStringExtra(QrScanActivity.EXTRA)?.let { accept(it) }
     }
 
-    Title("Jumelage sécurisé")
+    Title("Montre")
+    Card(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Relais iPhone (recommandé)", fontWeight = FontWeight.Bold)
+            RelayCard()
+        }
+    }
+    Text("App Poignet sur la montre (facultative)", fontWeight = FontWeight.Bold)
+    Para("Elle ajoute les réponses aux messages, le décrochage, la musique, l'agenda… Sans compte Apple payant, elle ne reçoit qu'ouverte (ou en mode « Toujours actif »). Vous pouvez la jumeler plus tard.")
     Para("Sur la montre, ouvrez Poignet : un QR code s'affiche. Il contient une clé secrète unique, échangée uniquement par la caméra — jamais par Internet.")
     Button(onClick = { scan.launch(Intent(ctx, QrScanActivity::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Scanner le QR code de la montre") }
     Spacer(Modifier.height(16.dp))

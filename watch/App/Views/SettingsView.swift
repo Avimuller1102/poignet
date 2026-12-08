@@ -5,6 +5,7 @@ import PoignetCore
 struct SettingsView: View {
     @EnvironmentObject var hub: Hub
     @EnvironmentObject var health: HealthSync
+    @ObservedObject private var keep = KeepAlive.shared
     @State private var manualIP = SharedStorage.manualAddress
     @State private var confirmUnpair = false
 
@@ -21,6 +22,24 @@ struct SettingsView: View {
                         SharedStorage.manualAddress = manualIP.trimmingCharacters(in: .whitespaces)
                         hub.stop(); hub.start()
                     }
+            }
+            Section {
+                Toggle("Toujours actif", isOn: Binding(get: { keep.wanted }, set: { v in Task { await keep.setWanted(v) } }))
+                    .disabled(!keep.available && !keep.wanted)
+                if keep.running, let d = keep.since { Row("Actif depuis", Fmt.time(Int64(d.timeIntervalSince1970 * 1000))) }
+                if let p = keep.problem { Text(p).font(.caption2).foregroundStyle(.orange) }
+                else if !keep.available { Text("Indisponible avec cette installation (pas d'autorisation Santé, ex. WatchBridge). Utilisez le relais iPhone.").font(.caption2).foregroundStyle(.orange) }
+            } header: {
+                Text("Arrière-plan")
+            } footer: {
+                Text("Garde Poignet en vie écran éteint, sans compte payant (séance d'entraînement jamais enregistrée). Batterie nettement plus sollicitée. Le relais iPhone, réglé sur le téléphone, ne consomme rien sur la montre.")
+            }
+            Section("Installation") {
+                Row("App valable jusqu'au", SigningInfo.expiration.map { Fmt.time(Int64($0.timeIntervalSince1970 * 1000)) } ?? "inconnu")
+                if SigningInfo.isShortLived {
+                    Text("Compte Apple gratuit : rappel la veille de l'expiration. Renouvelez par WatchBridge (PC) ou l'installeur Mac.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
             }
             Section("Santé") {
                 Toggle("Envoyer à Health Connect", isOn: Binding(get: { health.enabled }, set: { v in Task { await health.setEnabled(v) } }))

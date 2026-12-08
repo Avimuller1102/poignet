@@ -1,0 +1,107 @@
+# Tout gratuit, sans réinstaller sans cesse : les trois solutions
+
+Deux règles d'Apple compliquent l'utilisation gratuite d'une app tierce sur la montre :
+
+1. **Signature de 7 jours** : avec un identifiant Apple gratuit, une app installée par un développeur expire au bout de 7 jours.
+2. **Pas de réveil app fermée** : watchOS ne réveille une app tierce fermée que par un push Apple (APNs), réservé aux comptes Developer payants (99 $/an).
+
+Poignet propose trois solutions gratuites. Elles se combinent.
+
+| | Relais iPhone (recommandé) | App montre + « Toujours actif » | App montre seule |
+|---|---|---|---|
+| Notifications app fermée, écran éteint | ✅ | ✅ (tant que le mode tourne) | ❌ (app ouverte) |
+| Qui appelle (nom, numéro) | ✅ | ✅ | ✅ (app ouverte) |
+| Décrocher / refuser depuis la montre | ❌ (voir plus bas) | ✅ | ✅ |
+| Répondre aux messages, musique, agenda… | ❌ | ✅ | ✅ |
+| Expire tous les 7 jours | **Jamais** (app ntfy de l'App Store) | Oui, renouvellement automatique (Mac) ou en 2 clics (PC) | Idem |
+| Batterie de la montre | Normale | Nettement plus sollicitée | Normale |
+| Il faut | iPhone allumé et connecté à Internet | Mac ou PC + iPhone pour installer | Idem |
+| Contenu des messages | Transite par le serveur ntfy.sh (HTTPS), sauf mode discret ou serveur personnel | Chiffré de bout en bout | Chiffré de bout en bout |
+
+**Recommandation** : activez le relais iPhone pour tout recevoir sans y penser. Installez en plus l'app montre si vous
+voulez répondre aux messages ou décrocher depuis le poignet ; ses doublons sont évités automatiquement.
+
+## 1. Relais iPhone (aucune installation sur la montre)
+
+Le téléphone Android envoie chaque notification et chaque appel à l'app **ntfy** (logiciel libre, gratuite sur
+l'App Store) de l'iPhone jumelé à la montre. watchOS recopie alors les alertes de l'iPhone sur la montre comme pour
+n'importe quelle app : app Poignet fermée, écran éteint, batterie normale, rien à renouveler.
+
+**Réglage** : téléphone › Poignet › Réglages › **Relais iPhone** › activer, puis suivre les 5 étapes affichées
+(installer ntfy sur l'iPhone, s'abonner au nom de canal affiché, autoriser les notifications urgentes, recopier les
+alertes sur la montre). Bouton « Envoyer un test » pour vérifier.
+
+**Conditions** :
+- L'iPhone reste **allumé, connecté à Internet** (Wi-Fi de la maison), verrouillé. Il peut rester dans un tiroir.
+- Près de l'iPhone, la montre reçoit par Bluetooth. **Loin de l'iPhone**, il lui faut Internet : un Wi-Fi qu'elle
+  connaît, ou le **point d'accès** du Samsung (guide d'installation, étape 6). Une montre Cellular avec forfait n'a
+  besoin de rien. Apple documente ce fonctionnement pour les montres Cellular ; pour une montre GPS en Wi-Fi, il est
+  très largement constaté mais à vérifier chez vous (bouton « Envoyer un test », iPhone loin de la montre).
+- Appels : la montre affiche « Appel entrant — Maman, 06… » en priorité haute. Elle ne peut **pas** décrocher : ntfy
+  exécute ses boutons sur l'iPhone, qui est verrouillé et loin. Pour décrocher au poignet, utilisez l'app montre.
+
+**Confidentialité** : le contenu passe chiffré en HTTPS par le serveur public ntfy.sh, qui peut techniquement le lire
+(l'app ntfy pour iPhone ne gère pas le chiffrement de bout en bout). Le nom de canal, long et aléatoire, sert de mot
+de passe. Pour ne rien exposer : **mode discret** (seulement « WhatsApp : nouveau message ») ou **serveur ntfy
+personnel** (Réglages › Relais iPhone › Options).
+
+**Limite de débit** : le serveur public ntfy.sh limite les envois anonymes. En cas de saturation (HTTP 429), Poignet
+suspend 10 minutes les notifications ordinaires mais laisse passer les appels. Pour un usage très intensif : compte
+ntfy, ou serveur personnel.
+
+Alternatives libres déjà existantes, si vous ne voulez pas de Poignet sur Android :
+[SMS Telebot](https://github.com/teslor/sms-telebot) (SMS, appels et notifications vers ntfy) et
+[ntfy-relay](https://github.com/eja/ntfy-relay).
+
+## 2. Installer l'app montre sans Mac : WatchBridge (PC Windows ou Linux)
+
+[WatchBridge](https://github.com/AdminZachary/WatchBridge) (logiciel libre, MIT) installe sur l'Apple Watch, depuis
+Windows, Linux ou macOS sans Xcode, une app fournie sous forme de paquet IPA, avec votre identifiant Apple gratuit.
+Après un premier branchement USB, il passe par le Wi-Fi.
+
+1. Double-cliquez sur **« Installer Poignet sur la montre (Windows).cmd »**. Il installe le pilote Apple si besoin,
+   télécharge WatchBridge et `Poignet.ipa` (publié avec chaque version), crée le raccourci « Renouveler Poignet »
+   sur le Bureau, puis ouvre WatchBridge et affiche les étapes.
+2. Chaque semaine, **la montre vous prévient la veille** de l'expiration : raccourci › iPhone (Wi-Fi) › Installer.
+   Deux minutes, sans câble. L'iPhone doit être allumé, sur le même Wi-Fi que le PC.
+
+Limites constatées dans le code de WatchBridge 0.1.8 :
+- son **renouvellement automatique** ne gère que les apps iPhone, pas encore les apps montre (fonction volontairement
+  désactivée par son auteur) : d'où le rappel sur la montre et le raccourci ;
+- il ne signe qu'avec les autorisations de base : **pas d'autorisation Santé**, donc **pas de mode « Toujours
+  actif »** avec cette installation. Le relais iPhone couvre ce besoin.
+
+Le paquet IPA contient une petite app iPhone « conteneur » (exigée par WatchBridge). Ne la supprimez pas : l'app
+montre partirait avec elle.
+
+## 3. Mac allumé à la maison : renouvellement 100 % automatique
+
+Après une première installation avec « Installer Poignet sur la montre.command », lancez une fois :
+
+```bash
+./scripts/renouvellement-auto-mac.sh
+```
+
+Une tâche macOS vérifie toutes les 6 heures et renouvelle l'app tous les 4 à 5 jours, sans aucune question, par
+le Wi-Fi (cochez « Connect via network » pour l'iPhone dans Xcode › Devices and Simulators). En cas d'échec, nouvel
+essai 6 heures plus tard et notification sur le Mac. Avec cette installation, le mode « Toujours actif » est
+disponible (Xcode accorde l'autorisation Santé aux comptes gratuits).
+
+## Mode « Toujours actif » (app montre)
+
+Réglages de l'app montre › **Toujours actif**. Poignet ouvre une séance d'entraînement qui n'est jamais
+enregistrée (ni dans Santé, ni dans Activité) : tant qu'elle tourne, watchOS laisse l'app connectée écran éteint, et
+elle peut faire vibrer le poignet pour un appel.
+
+- Batterie nettement plus sollicitée (capteurs d'entraînement actifs) : à mesurer chez vous.
+- Lever le poignet affiche Poignet au lieu du cadran (comportement de watchOS pendant un entraînement) ; la couronne
+  ramène au cadran.
+- Une seule séance à la fois : lancer un entraînement dans l'app Exercice arrête Poignet ; une notification propose
+  de le relancer d'un toucher.
+- Après un redémarrage de la montre, ouvrez Poignet une fois pour relancer le mode.
+
+## À éviter
+
+Les services de « signature sans expiration » ou « certificats d'un an gratuits » utilisent des certificats
+d'entreprise détournés, régulièrement révoqués. Poignet transporte tous vos messages et appels : ne confiez pas sa
+signature à un inconnu.

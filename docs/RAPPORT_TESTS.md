@@ -6,6 +6,22 @@ Pas d'émulateur Android (pas d'accélération matérielle). Pas de Xcode : l'ap
 
 Commande : `./scripts/test-all.sh` (dernier passage : 0 échec).
 
+## 0. Mise à jour « tout gratuit » (décembre 2026)
+
+Environnement : conteneur Linux, JDK 21, Android SDK 36 ; ni Swift, ni Xcode, ni PowerShell.
+
+| Élément | Résultat |
+|---|---|
+| Noyau Kotlin (`./gradlew :core:test`) | **Réussi** : tous les tests, dont 10 nouveaux (`RelayFormatTest`) |
+| App Android (`:app:assembleDebug`) | **Réussi** (APK produit) |
+| Android Lint (`:app:lintDebug`) | **0 erreur** (avertissements de style uniquement) |
+| Scripts Bash (installeur Mac, `build-ipa.sh`, `renouvellement-auto-mac.sh`) | Syntaxe vérifiée (`bash -n`) |
+| Workflows GitHub (`build.yml`, `release.yml`) | YAML valide |
+| App montre (Toujours actif, rappels d'expiration), app iPhone conteneur, IPA | **Non compilés ici** (pas de Xcode) : compilés par GitHub Actions (macOS) à chaque envoi |
+| Installeur Windows (PowerShell) | Relu, **non exécuté** |
+
+Détails des choix et corrections : [AUDIT_GRATUIT.md](AUDIT_GRATUIT.md).
+
 ## 1. Tests logiciels exécutés et réussis
 
 ### Noyau Kotlin — 39 tests JUnit (module `android/core`)
@@ -52,6 +68,10 @@ Commande : `./scripts/test-all.sh` (dernier passage : 0 échec).
 | Démarrage automatique après redémarrage du téléphone, survie One UI la nuit | A16 | **À faire** |
 | Consommation batterie sur 24 h | Montre + A16 | **À faire** |
 | Health Connect, appareil photo, musique, météo | Montre + A16 | **À faire** |
+| Relais iPhone : alerte au poignet iPhone proche, puis iPhone loin (montre en Wi-Fi / point d'accès) | Montre + iPhone + A16 | **À faire** |
+| Toujours actif : réception écran éteint pendant 1 h, autonomie sur une journée | Montre + A16 | **À faire** |
+| Installation et réinstallation par WatchBridge (Windows) | PC + iPhone + montre | **À faire** |
+| Renouvellement automatique Mac (LaunchAgent, Wi-Fi) | Mac + iPhone + montre | **À faire** |
 
 **Aucune fonctionnalité n'est déclarée validée sur matériel.** Le statut affiché dans l'app (onglet Accueil)
 est « Expérimental » pour toutes les fonctions qui dépendent de la radio ou du système.
@@ -64,4 +84,8 @@ est « Expérimental » pour toutes les fonctions qui dépendent de la radio ou 
 4. Appel entrant → écran d'appel, refuser depuis la montre ; puis décrocher depuis la montre.
 5. Couper le Bluetooth → bascule Wi-Fi (indicateur vert) ; couper le Wi-Fi → « Push seulement ».
 6. App montre fermée, téléphone verrouillé 1 h → envoyer un SMS ; redémarrer le téléphone → idem.
-7. Exporter le journal et noter les délais observés dans ce rapport.
+7. Relais iPhone : Réglages › Relais iPhone › « Envoyer un test » (iPhone à côté, puis iPhone à la maison et montre
+   sur le point d'accès du Samsung) ; appel entrant → « Appel entrant — nom, numéro » au poignet en < 5 s.
+8. Toujours actif (installation Mac) : activer, baisser le poignet 30 min, SMS puis appel → reçus ; noter la batterie
+   perdue en 1 h.
+9. Exporter le journal et noter les délais observés dans ce rapport.

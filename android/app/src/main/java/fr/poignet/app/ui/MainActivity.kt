@@ -53,12 +53,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val store = PoignetApp.instance.store
-        if (store.isPaired) LinkService.start(this)
+        if (store.isActive) LinkService.start(this)
         if (intent?.getBooleanExtra("restart", false) == true) LinkService.restart(this)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         setContent {
             PoignetTheme {
-                var onboarded by remember { mutableStateOf(store.onboardingDone && store.isPaired) }
+                var onboarded by remember { mutableStateOf(store.onboardingDone && store.isActive) }
                 if (!onboarded) OnboardingScreen(onDone = { store.onboardingDone = true; onboarded = true; LinkService.start(this) })
                 else MainScaffold(onRepair = { onboarded = false }, startTab = intent?.getIntExtra("tab", 0) ?: 0)
             }

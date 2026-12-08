@@ -2,6 +2,14 @@
 
 Durée : environ 45 minutes la première fois. Aucune réinitialisation de la montre, aucun root, aucun jailbreak.
 
+## Quelle installation choisir ?
+
+- **Le plus simple (rien sur la montre)** : installez l'APK, puis Réglages › **Relais iPhone** sur le téléphone.
+  Notifications et appels au poignet app fermée, gratuitement et sans réinstallation. Voir
+  [Solutions gratuites](SOLUTIONS_GRATUITES.md). Les étapes ci-dessous ne sont alors pas nécessaires.
+- **Avec l'app montre** (réponses, décrocher, musique…) : suivez la suite. Sans Mac, utilisez le **PC Windows**
+  (étape 2 bis).
+
 ## Démarrage rapide (3 étapes)
 
 1. **Téléphone** : installez l'APK Poignet (dernière version : onglet *Releases* du dépôt GitHub), ouvrez-le,
@@ -66,6 +74,25 @@ même identifiant Apple).
 
 Le programme choisit tout seul la bonne variante (compte gratuit ou payant) et génère un identifiant d'app unique,
 conservé pour les réinstallations suivantes. Pour les utilisateurs avancés : `scripts/build-watch.sh`.
+
+## Étape 2 bis — Sans Mac : installer depuis un PC Windows (WatchBridge)
+
+1. Sur le PC : double-cliquez sur **« Installer Poignet sur la montre (Windows).cmd »** (dossier du dépôt
+   téléchargé : bouton vert **Code** › *Download ZIP*). Il installe si besoin l'app « Apple Devices » (pilote de
+   l'iPhone), télécharge WatchBridge et `Poignet.ipa`, crée le raccourci **« Renouveler Poignet (montre) »** sur le
+   Bureau et ouvre WatchBridge avec les instructions.
+2. Première fois : iPhone jumelé branché en USB et déverrouillé (« Se fier »), « Set up Wi-Fi », préparation du mode
+   développeur de la montre (activer, redémarrer, confirmer), identifiant Apple, choix de `Poignet.ipa`, installer.
+3. Chaque semaine (la montre prévient la veille) : raccourci › iPhone (Wi-Fi) › Installer. Deux minutes, sans câble.
+
+Avec cette installation, le mode « Toujours actif » n'est pas disponible (WatchBridge ne fournit pas l'autorisation
+Santé) : utilisez le relais iPhone pour les notifications app fermée.
+
+## Étape 2 ter — Mac à la maison : renouvellement automatique
+
+Après l'étape 2, lancez une fois `./scripts/renouvellement-auto-mac.sh` dans le Terminal (et cochez « Connect via
+network » pour l'iPhone dans Xcode › Window › Devices and Simulators). Le Mac renouvelle l'app tous les 4 à 5 jours,
+seul, par le Wi-Fi ; il vous notifie en cas de problème. Désactivation : `./scripts/renouvellement-auto-mac.sh --retirer`.
 
 ## Étape 3 — Jumeler la montre et le téléphone
 
@@ -158,9 +185,11 @@ Avec un compte gratuit, c'est aussi ce qui prolonge l'app de 7 jours ; avec un c
 
 | Symptôme | Cause probable | Solution |
 |---|---|---|
-| Rien n'arrive quand l'app montre est fermée | Pas de push (compte gratuit ou clé non configurée) | Étape 4, ou ouvrez l'app montre |
+| Rien n'arrive quand l'app montre est fermée | Pas de push (compte gratuit ou clé non configurée) | Relais iPhone (Réglages du téléphone), mode « Toujours actif » (Réglages de la montre), ou étape 4 |
+| Relais iPhone : rien sur la montre | iPhone éteint ou sans Internet ; recopie désactivée ; montre sans Internet loin de l'iPhone | Bouton « Envoyer un test » ; vérifier les étapes 3 à 5 de la fiche Relais ; point d'accès (étape 6) |
+| « Toujours actif » s'arrête | Entraînement lancé dans l'app Exercice, ou redémarrage | Toucher la notification « Poignet en pause », ou ouvrir Poignet |
 | « Hors liaison » sur la montre, app ouverte | Bluetooth coupé / téléphone hors de portée / autre réseau Wi-Fi | Rapprocher ; même Wi-Fi ; ou saisir l'IP du téléphone dans Réglages de la montre |
-| L'app montre ne s'ouvre plus après une semaine | Signature gratuite expirée | Réinstaller depuis le Mac (étape 2.6–2.7) |
+| L'app montre ne s'ouvre plus après une semaine | Signature gratuite expirée | Raccourci « Renouveler Poignet » (PC), installeur Mac, ou renouvellement automatique (étape 2 ter) |
 | Codes de vérification différents | Mauvais QR scanné | Recommencer le jumelage |
 | Le service s'arrête la nuit | Optimisation batterie Samsung | Étape 5 |
 | Pas d'Internet sur la montre en déplacement | Point d'accès éteint, en 5 GHz ou en WPA3 seul | Étape 6 |

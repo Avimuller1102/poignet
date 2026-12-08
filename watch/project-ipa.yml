@@ -1,0 +1,92 @@
+# Paquet IPA pour WatchBridge (https://github.com/AdminZachary/WatchBridge, MIT) : installation et
+# renouvellement depuis un PC Windows ou Linux, sans Mac. WatchBridge n'accepte que les paquets contenant
+# une app iPhone (« conteneur ») ET l'app montre dans Payload/<app>.app/Watch/.
+# Compilé SANS signature (WatchBridge re-signe avec votre identifiant Apple) : voir scripts/build-ipa.sh.
+# Identifiants : l'app montre doit être préfixée par celui de l'app iPhone, et WKCompanionAppBundleIdentifier
+# doit lui être égal (WatchBridge les réécrit ensuite avec votre équipe).
+# Limite : WatchBridge ne fournit que les autorisations de base (pas HealthKit, pas de push) : le mode
+# « Toujours actif » n'est pas disponible avec cette installation ; utilisez le relais iPhone.
+name: Poignet
+options:
+  bundleIdPrefix: fr.poignet
+  deploymentTarget:
+    watchOS: "10.0"
+    iOS: "15.0"
+  createIntermediateGroups: true
+packages:
+  PoignetCore:
+    path: PoignetCore
+  QRCodeGenerator:
+    url: https://github.com/fwcd/swift-qrcode-generator
+    from: 2.0.2
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: 1
+    SWIFT_STRICT_CONCURRENCY: minimal
+targets:
+  PoignetHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: Host
+    info:
+      path: Host/Info.plist
+      properties:
+        CFBundleDisplayName: Poignet
+        CFBundleDevelopmentRegion: fr
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.poignet.host
+        PRODUCT_NAME: Poignet
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  Poignet:
+    type: application
+    platform: watchOS
+    sources:
+      - path: App
+      - path: Shared
+    dependencies:
+      - package: PoignetCore
+      - package: QRCodeGenerator
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Poignet
+        CFBundleDevelopmentRegion: fr
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: fr.poignet.host
+        WKRunsIndependentlyOfCompanionApp: true
+        WKBackgroundModes: [workout-processing]
+        NSBluetoothAlwaysUsageDescription: "Poignet se connecte en Bluetooth à votre téléphone Android pour recevoir notifications et appels."
+        NSHealthShareUsageDescription: "Poignet lit vos pas, fréquence cardiaque, calories, distance, sommeil et entraînements pour les copier dans Health Connect sur votre téléphone, uniquement si vous l'activez."
+        NSHealthUpdateUsageDescription: "Mode « Toujours actif » : Poignet ouvre une séance d'entraînement jamais enregistrée, seul moyen de rester connecté au téléphone écran éteint."
+        NSLocalNetworkUsageDescription: "Poignet joint votre téléphone sur le réseau Wi-Fi local ou son point d'accès."
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.poignet.host.watchkitapp
+        PRODUCT_NAME: Poignet
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: Poignet
+schemes:
+  PoignetHost:
+    build:
+      targets:
+        PoignetHost: all
+    archive:
+      config: Release
+  Poignet:
+    build:
+      targets:
+        Poignet: all
+    archive:
+      config: Release

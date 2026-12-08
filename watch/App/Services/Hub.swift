@@ -124,12 +124,30 @@ final class Hub: ObservableObject {
         isActive = active
         if active {
             start()
+            // Mode « Toujours actif » : la séance ne peut démarrer qu'app au premier plan.
+            if KeepAlive.shared.wanted && !KeepAlive.shared.running { Task { await KeepAlive.shared.start() } }
+            SigningInfo.scheduleExpiryReminders()
             // Santé : envoi incrémental une fois la liaison établie.
             Task { try? await Task.sleep(nanoseconds: 8_000_000_000); await HealthSync.shared.syncIfEnabled() }
+        } else if KeepAlive.shared.running {
+            // App hors écran mais maintenue en vie par la séance : la liaison continue (notifications, appels),
+            // et un appel en cours continue de faire vibrer le poignet.
         } else {
             stop(); channel = .none; stopRinging()
         }
     }
+
+    /// Début ou fin du mode « Toujours actif ».
+    func keepAliveChanged() {
+        if KeepAlive.shared.running {
+            if link != nil { start() }
+        } else if !isActive {
+            stop(); channel = .none; stopRinging()
+        }
+    }
+
+    /// L'app peut-elle vibrer et afficher l'écran d'appel maintenant ?
+    private var canAlertNow: Bool { isActive || KeepAlive.shared.running }
 
     var isLinked: Bool { channel != .none }
 
@@ -328,7 +346,7 @@ final class Hub: ObservableObject {
             call = c
             if c.state == "ringing" {
                 if via != .push { Notifier.presentCall(c) }
-                if isActive { ringWrist(times: 30) }
+                if canAlertNow { ringWrist(times: 30) }
             } else {
                 stopRinging()
             }

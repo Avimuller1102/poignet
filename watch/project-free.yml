@@ -1,6 +1,8 @@
-# Variante « compte Apple gratuit » : sans push APNs, sans extension, sans App Group, sans HealthKit
-# (capacités non garanties pour une équipe personnelle : on les retire pour que la signature réussisse).
-# L'app ne reçoit les données que lorsqu'elle est ouverte (Bluetooth / Wi-Fi local).
+# Variante « compte Apple gratuit » : sans push APNs, sans extension, sans App Group (refusés aux équipes
+# personnelles). HealthKit est accepté pour les comptes gratuits (tableau « Supported capabilities » d'Apple) :
+# il sert au mode « Toujours actif » (séance d'entraînement jamais enregistrée) qui garde l'app connectée
+# écran éteint. Si la signature le refusait quand même, l'installeur Mac recompile sans (mode indisponible).
+# Sans ce mode, l'app ne reçoit les données que lorsqu'elle est ouverte (Bluetooth / Wi-Fi local).
 # ATTENTION : avec un compte gratuit, Xcode signe l'app pour 7 jours seulement.
 # Projet Xcode généré par XcodeGen : `xcodegen generate` (voir scripts/build-watch.sh).
 name: Poignet
@@ -38,7 +40,9 @@ targets:
       - package: QRCodeGenerator
     entitlements:
       path: App/PoignetFree.entitlements
-      properties: {}
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
     info:
       path: App/Info.plist
       properties:
@@ -46,8 +50,10 @@ targets:
         CFBundleDevelopmentRegion: fr
         WKApplication: true
         WKWatchOnly: true
+        WKBackgroundModes: [workout-processing]
         NSBluetoothAlwaysUsageDescription: "Poignet se connecte en Bluetooth à votre téléphone Android pour recevoir notifications et appels."
         NSHealthShareUsageDescription: "Poignet lit vos pas, fréquence cardiaque, calories, distance, sommeil et entraînements pour les copier dans Health Connect sur votre téléphone, uniquement si vous l'activez."
+        NSHealthUpdateUsageDescription: "Mode « Toujours actif » : Poignet ouvre une séance d'entraînement jamais enregistrée, seul moyen de rester connecté au téléphone écran éteint."
         NSLocalNetworkUsageDescription: "Poignet joint votre téléphone sur le réseau Wi-Fi local ou son point d'accès."
         # Le téléphone est joint par son adresse IP locale en HTTP. Le contenu est chiffré de bout en bout
         # (AES-GCM), TLS n'apporterait rien ; une IP brute n'est pas couverte de façon fiable par NSAllowsLocalNetworking.

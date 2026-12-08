@@ -9,13 +9,25 @@ agenda, contacts, batterie, recherche du téléphone, météo, appareil photo, s
   directement par le téléphone (optionnel).
 - Tout est chiffré de bout en bout (AES-256-GCM, clé générée sur la montre, transmise uniquement par QR code).
 
+## 100 % gratuit, sans y penser
+
+- **Relais iPhone** (recommandé) : notifications et appels au poignet **app fermée, écran éteint**, sans compte payant,
+  sans réinstallation, sans rien installer sur la montre. Il faut l'iPhone jumelé allumé et connecté à Internet.
+  Réglages › Relais iPhone sur le téléphone.
+- **Sans Mac** : l'app montre s'installe depuis un **PC Windows/Linux** avec WatchBridge (logiciel libre) :
+  double-clic sur « Installer Poignet sur la montre (Windows).cmd ».
+- **Mac à la maison** : renouvellement 100 % automatique tous les 5 jours (`scripts/renouvellement-auto-mac.sh`).
+- **Toujours actif** : l'app montre reste connectée écran éteint, sans compte payant (batterie plus sollicitée).
+
+Détails, conditions et limites : [docs/SOLUTIONS_GRATUITES.md](docs/SOLUTIONS_GRATUITES.md).
+
 ## Ce qu'il faut savoir avant tout
 
 | | |
 |---|---|
 | **iPhone** | Indispensable **une fois** : la montre doit être configurée avec un iPhone (exigence Apple), qui sert aussi de relais pour installer l'app montre. Ensuite il peut rester éteint. Les mises à jour de watchOS se font **depuis la montre** (Réglages › Général › Mise à jour logicielle, en Wi-Fi). |
-| **Mac + Xcode** | Indispensable pour installer l'app montre (pas de publication App Store). |
-| **Compte Apple gratuit** | L'app montre fonctionne **quand elle est ouverte** et doit être réinstallée tous les **7 jours**. |
+| **Mac + Xcode, ou PC + WatchBridge** | Pour installer l'app montre (pas de publication App Store). Facultative avec le relais iPhone. |
+| **Compte Apple gratuit** | L'app montre fonctionne **ouverte** (ou en mode « Toujours actif ») et expire tous les **7 jours** : renouvellement automatique (Mac) ou en 2 clics (PC), rappel sur la montre la veille. Le relais iPhone, lui, n'expire jamais. |
 | **Compte Apple Developer (99 $/an)** | Notifications et appels **app fermée, écran éteint** (push APNs), installation valable 1 an. |
 | **Audio des appels** | **Impossible** de parler dans la montre lors d'un appel GSM ou WhatsApp (interdit par Android et watchOS aux apps tierces). La montre décroche/refuse ; vous parlez au téléphone ou dans un casque. |
 
@@ -28,13 +40,14 @@ agenda, contacts, batterie, recherche du téléphone, météo, appareil photo, s
 | `watch/PoignetCore` | Protocole côté montre (Swift, testé sous Linux contre Kotlin) |
 | `watch/App`, `watch/NotificationService`, `watch/Shared` | App watchOS (SwiftUI) et extension de notifications |
 | `watch/project.yml`, `project-free.yml` | Projets XcodeGen (compte payant / gratuit) |
-| `scripts/` | `build-android.sh`, `build-watch.sh`, `test-all.sh`, `test-interop-lan.sh` |
+| `watch/Host`, `project-ipa.yml` | App iPhone « conteneur » et projet du paquet IPA pour WatchBridge |
+| `scripts/` | `build-android.sh`, `build-watch.sh`, `build-ipa.sh`, `renouvellement-auto-mac.sh`, `windows/Installer-Poignet.ps1`, `test-all.sh`, `test-interop-lan.sh` |
 | `docs/` | Documentation (voir ci-dessous) |
 | `dist/` | APK construit (non versionné) |
 
 ## Documentation
 
-- [Guide d'installation](docs/GUIDE_INSTALLATION.md)
+- [Solutions gratuites](docs/SOLUTIONS_GRATUITES.md) · [Guide d'installation](docs/GUIDE_INSTALLATION.md)
 - [Architecture](docs/ARCHITECTURE.md) · [Protocole](docs/PROTOCOLE.md)
 - [Audit des projets existants](docs/AUDIT.md) · [Audit du code et corrections](docs/AUDIT_CODE.md)
 - [Compatibilité](docs/COMPATIBILITE.md) · [Limitations](docs/LIMITATIONS.md)
@@ -46,7 +59,8 @@ agenda, contacts, batterie, recherche du téléphone, météo, appareil photo, s
 |---|---|
 | **Opérationnel (tests logiciels)** | Jumelage et chiffrement, protocole Kotlin ↔ Swift, anti-doublon multi-canal, filtrage des notifications, serveur Wi-Fi local, génération des push APNs, compilation de l'APK |
 | **Expérimental (à valider sur montre)** | Toutes les fonctions utilisateur : notifications, réponses, appels (alerte, décrocher, refuser, composer, historique), musique, volume, batteries, localiser, agenda, contacts, alarme, météo, appareil photo, santé |
-| **Bloqué** | Audio d'appel sur la montre ; réception app fermée sans compte payant ; configuration initiale de la montre sans iPhone |
+| **Bloqué** | Audio d'appel sur la montre ; configuration initiale de la montre sans iPhone |
+| **Contourné gratuitement** | Réception app fermée : relais iPhone (ntfy) ou mode « Toujours actif » ; expiration de 7 jours : renouvellement automatique (Mac) ou WatchBridge (PC) + rappel |
 
 Aucune fonctionnalité n'a encore été testée sur une vraie Apple Watch : voir le [rapport de tests](docs/RAPPORT_TESTS.md).
 

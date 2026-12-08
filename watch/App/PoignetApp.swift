@@ -29,6 +29,12 @@ final class AppDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCent
             Task { @MainActor in WKApplication.shared().registerForRemoteNotifications() }
         }
         scheduleRefresh()
+        SigningInfo.scheduleExpiryReminders()
+    }
+
+    /// Relance par watchOS pendant une séance « Toujours actif » (plantage, redémarrage de l'app).
+    func handleActiveWorkoutRecovery() {
+        KeepAlive.shared.recover()
     }
 
     func didRegisterForRemoteNotifications(withDeviceToken deviceToken: Data) {

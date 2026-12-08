@@ -39,6 +39,7 @@ import fr.poignet.app.ui.MainActivity
 import fr.poignet.core.Ack
 import fr.poignet.core.ApnsPayloads
 import fr.poignet.core.CallCmd
+import fr.poignet.app.relay.IphoneRelay
 import fr.poignet.core.CallEvent
 import fr.poignet.core.CallLog
 import fr.poignet.core.CameraCmd
@@ -123,19 +124,20 @@ class LinkService : LifecycleService() {
         goForeground("Démarrage…")
         instance = this
         val master = store.masterKey
-        if (master == null) {
-            Journal.w("liaison", "aucune montre jumelée : service arrêté")
+        if (master == null && !store.relay.value.enabled) {
+            Journal.w("liaison", "aucune montre jumelée ni relais iPhone : service arrêté")
             stopSelf()
             return
         }
-        engine = LinkEngine(
+        // Sans app montre jumelée : mode « relais iPhone seul » (pas de Bluetooth ni de serveur Wi-Fi).
+        if (master != null) engine = LinkEngine(
             PairKeys(master),
             queue = fr.poignet.core.DownlinkQueue(initialSeq = store.lastDownlinkSeq),
             upGuard = ReplayGuard().apply { restore(store.highestUplinkSeq) },
             onMessage = { m, via -> lifecycleScope.launch(uplink) { onMessage(m, via) } },
             onRejected = { why, via -> Journal.w("liaison", "${via.label} : $why") },
         )
-        startTransports()
+        if (engine != null) startTransports() else { Journal.i("liaison", "mode relais iPhone seul"); goForeground("Relais iPhone actif") }
         startCollectors()
         pending.toList().also { pending.clear() }.forEach { deliverInternal(it) }
         lifecycleScope.launch { watchdog() }
@@ -254,8 +256,8 @@ class LinkService : LifecycleService() {
         while (lifecycleScope.isActive) {
             delay(60_000)
             tick++
-            if (store.features.value.lan && !lan.isRunning) lan.start()
-            if (store.features.value.ble && ble == null) startTransports()
+            if (engine != null && store.features.value.lan && !lan.isRunning) lan.start()
+            if (engine != null && store.features.value.ble && ble == null) startTransports()
             if (tick % 30 == 0 && store.features.value.weather) {
                 lifecycleScope.launch(Dispatchers.IO) { DataSync.weather(this@LinkService)?.let { deliverInternal(it) } } // réseau : hors fil principal
             }
@@ -291,7 +293,9 @@ class LinkService : LifecycleService() {
 
     /** [allowPush] = false pour les réponses à la montre elle-même (elle est joignable, inutile de la réveiller). */
     fun deliverInternal(msg: Msg, allowPush: Boolean = true) {
-        val e = engine ?: return
+        // Relais iPhone : indépendant de l'app montre (fonctionne même sans elle).
+        if (allowPush) IphoneRelay.offer(store, msg, watchAppConnected = engine != null && isLive())
+        val e = engine ?: return publish()
         if (msg is Notif) forwardedToday++
         val item = e.enqueue(msg) ?: return publish()
         store.lastDownlinkSeq = item.seq
@@ -443,6 +447,7 @@ class LinkService : LifecycleService() {
     }
 
     private fun summary(s: LinkState): String = when {
+        engine == null -> "Relais iPhone actif"
         s.bleConnected -> "Montre connectée (Bluetooth)"
         s.lastTransport == Transport.LAN && System.currentTimeMillis() - s.lastSeen < 120_000 -> "Montre connectée (Wi-Fi local)"
         s.apns == "prêt" -> "En veille — notifications par push"
@@ -490,7 +495,7 @@ class LinkService : LifecycleService() {
         fun deliver(ctx: Context, msg: Msg) {
             val s = instance
             if (s != null) s.deliverInternal(msg)
-            else if (PoignetApp.instance.store.isPaired) {
+            else if (PoignetApp.instance.store.isActive) {
                 if (pending.size < 100) pending.add(msg)
                 start(ctx.applicationContext)
             }
@@ -511,6 +516,6 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_LOCKED_BOOT_COMPLETED) return // stockage chiffré pas encore disponible
         Journal.i("démarrage", "événement ${intent.action?.substringAfterLast('.')}")
-        if (PoignetApp.instance.store.isPaired) LinkService.start(context)
+        if (PoignetApp.instance.store.isActive) LinkService.start(context)
     }
 }

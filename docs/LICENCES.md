@@ -28,6 +28,14 @@ ni WatchWitch (GPL-3, et approche incompatible).
 |---|---|
 | Apple Push Notification service | Compte Apple Developer ; contenu chiffré de bout en bout par Poignet |
 | Open-Meteo (météo) | Gratuit pour usage non commercial, sans clé ; attribution CC BY 4.0 des données |
+| ntfy.sh (relais iPhone, facultatif) | Service public gratuit avec limites de débit ; logiciel serveur et app iPhone libres (Apache 2.0 / GPL-2.0), auto-hébergeables. Contenu en HTTPS, non chiffré de bout en bout |
+
+## Outils externes (non inclus, téléchargés par l'installeur Windows)
+
+| Outil | Licence | Rôle |
+|---|---|---|
+| [WatchBridge](https://github.com/AdminZachary/WatchBridge) | MIT (une bibliothèque de signature sans licence déclarée, voir son dépôt) | Installation et renouvellement de l'app montre depuis Windows/Linux |
+| XcodeGen | MIT | Génération du projet Xcode (installeur Mac, CI) |
 
 ## Marques
 

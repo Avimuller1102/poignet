@@ -48,6 +48,7 @@ jobs:
           echo "$KS" | base64 -d > android/keystore/poignet.jks
           printf 'storeFile=keystore/poignet.jks\nstorePassword=%s\nkeyAlias=poignet\nkeyPassword=%s\n' "$KSPASS" "$KSPASS" > android/keystore/release.properties
       - name: Tests et APK signé
+        id: build
         working-directory: android
         env:
           POIGNET_VERSION_NAME: ${{ env.VERSION }}
@@ -57,6 +58,7 @@ jobs:
           export POIGNET_VERSION_CODE=$(( ${{ github.run_number }} + 100 ))
           echo "CODE=$POIGNET_VERSION_CODE" >> "$GITHUB_ENV"
           echo "NAME=$POIGNET_VERSION_NAME" >> "$GITHUB_ENV"
+          echo "name=$POIGNET_VERSION_NAME" >> "$GITHUB_OUTPUT"
           ./gradlew --no-daemon :core:test :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "../Poignet-$POIGNET_VERSION_NAME.apk"
       - name: Publication
@@ -65,3 +67,21 @@ jobs:
         run: |
           printf 'Nouvelle version de Poignet pour Android.\n\nversionCode: %s\n' "$CODE" > notes.md
           gh release create "v$NAME" "Poignet-$NAME.apk" --repo "$TARGET_REPO" --title "Poignet $NAME" --notes-file notes.md
+    outputs:
+      name: ${{ steps.build.outputs.name }}
+
+  # App montre pour WatchBridge (PC Windows/Linux) : ajoutée à la même version.
+  ipa:
+    needs: apk
+    runs-on: macos-15
+    env:
+      TARGET_REPO: ${{ vars.RELEASES_REPO || github.repository }}
+      NAME: ${{ needs.apk.outputs.name }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Paquet IPA non signé
+        run: ./scripts/build-ipa.sh "$NAME"
+      - name: Ajout à la version
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+        run: gh release upload "v$NAME" "dist/Poignet-$NAME.ipa" --repo "$TARGET_REPO" --clobber

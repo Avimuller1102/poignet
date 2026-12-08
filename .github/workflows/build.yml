@@ -1,6 +1,7 @@
 # Intégration continue gratuite (GitHub Actions) : compile ce qui ne peut pas l'être sans Mac.
 #  - android : tests du noyau Kotlin + APK debug (artefact téléchargeable)
 #  - watch   : tests Swift + compilation de l'app watchOS (simulateur, sans signature) sur macOS
+#              + paquet IPA non signé pour WatchBridge (artefact « Poignet-ipa »)
 name: build
 on:
   push:
@@ -34,3 +35,10 @@ jobs:
         run: swift test
       - name: Installeur Mac (mode contrôle) + compilation des deux variantes
         run: ./"Installer Poignet sur la montre.command" --verifier
+      # Paquet pour WatchBridge (installation depuis un PC Windows/Linux, sans Mac) : app iPhone conteneur + app montre.
+      - name: Paquet IPA (non signé) pour WatchBridge
+        run: ./scripts/build-ipa.sh dev
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Poignet-ipa
+          path: dist/*.ipa

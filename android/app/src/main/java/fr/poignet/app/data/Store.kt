@@ -102,8 +102,25 @@ data class ApnsSettings(
     val sandbox: Boolean = true,
 )
 
+/** Relais iPhone (app ntfy) : voir fr.poignet.core.RelayFormat. */
+@Serializable
+data class RelayPrefs(
+    val enabled: Boolean = false,
+    val server: String = Store.DEFAULT_NTFY,
+    val topic: String = "",
+    val notifications: Boolean = true,
+    val calls: Boolean = true,
+    val discreet: Boolean = false,
+    /** Pas de doublon : quand l'app Poignet de la montre est connectée en direct, elle affiche déjà tout. */
+    val skipWhenWatchAppConnected: Boolean = true,
+)
+
 /** Préférences de l'application ; les secrets passent par [KeyVault]. */
 class Store(ctx: Context) {
+    companion object {
+        const val DEFAULT_NTFY = "https://ntfy.sh"
+    }
+
     private val sp: SharedPreferences = ctx.getSharedPreferences("poignet", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -132,6 +149,15 @@ class Store(ctx: Context) {
     private val _apns = MutableStateFlow(read("apns", ApnsSettings()))
     val apns: StateFlow<ApnsSettings> = _apns
     fun updateApns(f: (ApnsSettings) -> ApnsSettings) { _apns.value = f(_apns.value); write("apns", _apns.value) }
+
+    private val _relay = MutableStateFlow(read("relay", RelayPrefs()))
+    val relay: StateFlow<RelayPrefs> = _relay
+    fun updateRelay(f: (RelayPrefs) -> RelayPrefs) { _relay.value = f(_relay.value); write("relay", _relay.value) }
+
+    /** Jeton d'accès facultatif (serveur ntfy personnel protégé). */
+    var relayToken: String?
+        get() = sp.getString("relayToken", null)?.let { KeyVault.unwrap(it)?.toString(Charsets.UTF_8) }
+        set(v) { sp.edit().apply { if (v.isNullOrBlank()) remove("relayToken") else putString("relayToken", KeyVault.wrap(v.toByteArray())) }.apply() }
 
     var masterKey: ByteArray?
         get() = sp.getString("master", null)?.let { KeyVault.unwrap(it) }
@@ -165,6 +191,9 @@ class Store(ctx: Context) {
         set(v) = write("apps", v)
 
     val isPaired get() = sp.contains("master")
+
+    /** Le service doit tourner : app montre jumelée, ou relais iPhone activé (les deux peuvent coexister). */
+    val isActive get() = isPaired || _relay.value.enabled
 
     fun unpair() {
         sp.edit().remove("master").remove("watch").remove("upSeq").remove("downSeq").apply()

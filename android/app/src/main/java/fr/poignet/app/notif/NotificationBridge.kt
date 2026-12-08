@@ -47,7 +47,7 @@ class NotificationBridge : NotificationListenerService() {
     override fun onListenerConnected() {
         instance = this
         Journal.i("notif", "accès aux notifications actif")
-        if (PoignetApp.instance.store.isPaired) LinkService.start(this)
+        if (PoignetApp.instance.store.isActive) LinkService.start(this)
     }
 
     override fun onListenerDisconnected() {
@@ -60,7 +60,7 @@ class NotificationBridge : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         if (sbn.packageName == packageName) return
         val store = PoignetApp.instance.store
-        if (!store.isPaired) return
+        if (!store.isActive) return
 
         if (sbn.packageName in KnownApps.DIALERS) {
             // Notification d'appel du téléphone : on garde ses boutons Répondre/Refuser comme voie de secours.
