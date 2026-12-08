@@ -129,10 +129,14 @@ fun TelegramCard() {
     }
     TgStep("5", "Envoyer un test (bouton ci-dessous) : « Test réussi ✅ » doit arriver sur la montre. C'est tout, le reste est facultatif.")
     Text("Facultatif / à savoir :", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-    TgStep("•", "Le test s'affiche dans Telegram sur la montre, mais elle ne vibre pas ? Sur la montre : Réglages › Notifications › Telegram › Autoriser. " +
-        "Coupez Ne pas déranger, le mode Théâtre et le mode Silence ; portez la montre déverrouillée. Fermez Telegram sur les autres appareils pendant le test " +
-        "(Telegram n'alerte pas les autres appareils pendant que vous l'utilisez ailleurs). Si la montre est encore jumelée à un iPhone allumé, " +
-        "mettez cet iPhone en mode Avion. Sinon : redémarrez la montre, ou essayez « Pigeon for Telegram » ou « WatchGram for Telegram ».")
+    TgStep("•", "Le test arrive dans la conversation du bot mais la montre ne vibre pas ? Envoyez un test sans ouvrir d'app sur la montre, " +
+        "puis balayez le cadran de haut en bas. Si le test est dans le Centre de notifications : montre › Réglages › Notifications › Telegram › " +
+        "« Autoriser les notifications » (pas « Envoyer au Centre »), et désactivez le « Résumé programmé ». S'il n'y est pas : c'est l'iPhone jumelé " +
+        "qui garde les alertes. Éteignez-le s'il ne sert plus, ou dans l'app Watch de l'iPhone › Notifications › Telegram › « Recopier les alertes », " +
+        "Telegram connecté sur l'iPhone, et écran de l'iPhone verrouillé. Dernier recours : l'app « TG Watch for Telegram » (gratuite) gère ses propres alertes.")
+    TgStep("•", "Alertes en retard ? Samsung : Paramètres › Applications › Poignet › Batterie › Non restreinte (pareil pour Telegram). " +
+        "Point d'accès du Samsung : réglez sa coupure automatique sur « Jamais ». Montre : mode économie d'énergie coupé. " +
+        "Comparez l'heure de « Dernier envoi » ci-dessous avec l'heure de la vibration : si elle est juste, le retard vient de la montre ou d'Internet.")
     TgStep("•", "Ce téléphone : Poignet efface tout seul les notifications du bot. Pour qu'il ne sonne même pas : Telegram › conversation du bot › " +
         "touchez son nom en haut › Notifications › Personnaliser › Son : Aucun, Vibration : Désactivée. Ce réglage ne concerne que les appareils Android.")
     TgStep("•", "iPad (et autres appareils Telegram) : si vous ne voulez pas y voir les messages du bot, sur l'iPad : Réglages › Notifications › Telegram › désactivez " +
