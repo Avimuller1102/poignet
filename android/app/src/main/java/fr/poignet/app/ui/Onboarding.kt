@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,7 +71,11 @@ fun OnboardingScreen(onDone: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             if (step > 0) TextButton(onClick = { step-- }) { Text("Retour") } else Spacer(Modifier)
-            val canNext = step != 2 || PoignetApp.instance.store.isActive
+            // Lus comme états Compose : le bouton se réactive dès qu'un relais est activé ou la montre jumelée.
+            val store = PoignetApp.instance.store
+            val relayOn = store.relay.collectAsState().value.enabled
+            val tgOn = store.telegram.collectAsState().value.enabled
+            val canNext = step != 2 || relayOn || tgOn || store.isPaired
             Button(enabled = canNext, onClick = { if (step < steps - 1) step++ else onDone() }) {
                 Text(if (step < steps - 1) "Continuer" else "Terminer")
             }
