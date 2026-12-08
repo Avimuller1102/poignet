@@ -207,6 +207,16 @@ class Store(ctx: Context) {
         get() = sp.getInt("updNotified", 0)
         set(v) = sp.edit().putInt("updNotified", v).apply()
 
+    /** Mises à jour automatiques depuis GitHub (téléchargées et installées sans rien faire). */
+    var autoUpdate: Boolean
+        get() = sp.getBoolean("autoUpdate", true)
+        set(v) = sp.edit().putBoolean("autoUpdate", v).apply()
+
+    /** Dernière version dont l'installation automatique a été tentée (évite de boucler sur un échec). */
+    var lastAutoUpdateTried: Int
+        get() = sp.getInt("autoUpdTried", 0)
+        set(v) = sp.edit().putInt("autoUpdTried", v).apply()
+
     var highestUplinkSeq: Long
         get() = sp.getLong("upSeq", 0)
         set(v) = sp.edit().putLong("upSeq", v).apply()

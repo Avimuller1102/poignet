@@ -337,6 +337,19 @@ fun UpdateCard() {
     Column {
         Text("Version installée : ${fr.poignet.app.BuildConfig.VERSION_NAME} (${fr.poignet.app.BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodySmall)
         Text("Le jumelage et les réglages sont conservés ; la montre se reconnecte seule après quelques secondes.", style = MaterialTheme.typography.bodySmall)
+        val store = fr.poignet.app.PoignetApp.instance.store
+        var auto by remember { mutableStateOf(store.autoUpdate) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Mises à jour automatiques")
+                Text("Poignet vérifie GitHub toutes les 3 h et s'installe tout seul (jamais pendant un appel). La première fois, Android demande un toucher.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            androidx.compose.material3.Switch(checked = auto, onCheckedChange = { auto = it; store.autoUpdate = it })
+        }
+        if (auto && !U.canInstall(ctx)) {
+            TextButton(onClick = { ctx.startActivity(U.installPermissionIntent(ctx)) }) { Text("Autoriser l'installation des mises à jour") }
+        }
         release?.let { r ->
             Text("Nouvelle version ${r.versionName} disponible (${r.size / 1_048_576 + 1} Mo)", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
             if (r.notes.isNotBlank()) Text(r.notes.take(600), style = MaterialTheme.typography.bodySmall)

@@ -150,6 +150,10 @@ private fun PermissionsStep() {
     PermRow("Calendrier", "Agenda et rappels sur la montre.", granted(Manifest.permission.READ_CALENDAR)) { launcher.launch(arrayOf(Manifest.permission.READ_CALENDAR)) }
     PermRow("Appareil photo", "Scanner le QR code et télécommande photo.", granted(Manifest.permission.CAMERA)) { launcher.launch(arrayOf(Manifest.permission.CAMERA)) }
     val pm = ctx.getSystemService(PowerManager::class.java)
+    PermRow("Mises à jour automatiques", "Poignet installe lui-même ses nouvelles versions depuis GitHub : plus rien à retélécharger.",
+        ctx.packageManager.canRequestPackageInstalls()) {
+        ctx.startActivity(fr.poignet.app.features.Updater.installPermissionIntent(ctx))
+    }
     PermRow("Fonctionner en arrière-plan", "Empêche Samsung de mettre Poignet en veille (écran éteint).", pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
         ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
     }

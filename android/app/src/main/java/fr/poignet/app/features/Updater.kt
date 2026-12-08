@@ -125,9 +125,22 @@ object Updater {
                     @Suppress("DEPRECATION")
                     val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                     else intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                    confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { runCatching { ctx.startActivity(it) } }
+                    confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { c ->
+                        // App au premier plan : la confirmation s'ouvre directement. En arrière-plan, Android l'interdit :
+                        // une notification la propose (un toucher). Ensuite, Poignet devient l'installateur et n'a plus à demander.
+                        runCatching { ctx.startActivity(c) }
+                        val pi = PendingIntent.getActivity(ctx, 45, c, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                        ctx.getSystemService(android.app.NotificationManager::class.java).notify(44,
+                            androidx.core.app.NotificationCompat.Builder(ctx, fr.poignet.app.PoignetApp.CH_ALERTS).setSmallIcon(fr.poignet.app.R.drawable.ic_stat)
+                                .setContentTitle("Mise à jour de Poignet prête")
+                                .setContentText("Touchez pour l'installer (une seule fois : les suivantes s'installeront seules).")
+                                .setContentIntent(pi).setAutoCancel(true).build())
+                    }
                 }
-                PackageInstaller.STATUS_SUCCESS -> Journal.i("mise à jour", "nouvelle version installée")
+                PackageInstaller.STATUS_SUCCESS -> {
+                    Journal.i("mise à jour", "nouvelle version installée")
+                    ctx.getSystemService(android.app.NotificationManager::class.java).cancel(44)
+                }
                 else -> Journal.w("mise à jour", "installation refusée (statut $status) : ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""}")
             }
         }

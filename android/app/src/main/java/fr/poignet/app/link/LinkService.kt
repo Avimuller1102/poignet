@@ -289,22 +289,46 @@ class LinkService : LifecycleService() {
                 lifecycleScope.launch(Dispatchers.IO) { DataSync.weather(this@LinkService)?.let { deliverInternal(it) } } // réseau : hors fil principal
             }
             store.highestUplinkSeq = engine?.highestUplinkSeq ?: 0
-            if (tick % 720 == 1) lifecycleScope.launch(Dispatchers.IO) { notifyIfUpdate() } // ~2 fois par jour
+            if (tick % 180 == 1) lifecycleScope.launch(Dispatchers.IO) { autoUpdate() } // toutes les 3 h (et au démarrage)
             publish()
         }
     }
 
-    private fun notifyIfUpdate() {
-        val c = fr.poignet.app.features.Updater.check() as? fr.poignet.app.features.Updater.Check.Available ?: return
-        if (store.lastUpdateNotified == c.release.versionCode) return
-        store.lastUpdateNotified = c.release.versionCode
+    /**
+     * Mise à jour automatique depuis GitHub : téléchargement, contrôle de la signature, installation. Android 12+
+     * l'installe sans rien demander dès que Poignet s'est déjà mis à jour une fois lui-même ; la toute première fois
+     * (app installée depuis « Mes fichiers »), une notification demande un seul toucher. Jamais pendant un appel.
+     */
+    private fun autoUpdate() {
+        val U = fr.poignet.app.features.Updater
+        val c = U.check() as? fr.poignet.app.features.Updater.Check.Available ?: return
+        val rel = c.release
+        val inCall = runCatching {
+            @Suppress("DEPRECATION")
+            getSystemService(android.telephony.TelephonyManager::class.java).callState != android.telephony.TelephonyManager.CALL_STATE_IDLE
+        }.getOrDefault(false)
+        if (store.autoUpdate && U.canInstall(this) && !inCall && store.lastAutoUpdateTried != rel.versionCode) {
+            store.lastAutoUpdateTried = rel.versionCode
+            val ok = runCatching {
+                val f = U.download(this, rel) {}
+                if (!U.sameSigner(this, f)) error("signature différente")
+                Journal.i("mise à jour", "installation automatique de la version ${rel.versionName}")
+                U.install(this, f)
+            }
+            if (ok.isSuccess) return
+            Journal.w("mise à jour", "installation automatique impossible : ${ok.exceptionOrNull()?.message}")
+        }
+        if (store.lastUpdateNotified == rel.versionCode) return
+        store.lastUpdateNotified = rel.versionCode
         val pi = PendingIntent.getActivity(this, 9, Intent(this, MainActivity::class.java).putExtra("tab", 4), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val how = if (!U.canInstall(this)) "Touchez, puis autorisez « Installer des applis inconnues » pour Poignet : les suivantes s'installeront seules."
+            else "Réglages › Mise à jour de l'app › Installer maintenant"
         getSystemService(android.app.NotificationManager::class.java).notify(44,
             NotificationCompat.Builder(this, PoignetApp.CH_ALERTS).setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle("Mise à jour de Poignet disponible")
-                .setContentText("Version ${c.release.versionName} : Réglages › Mise à jour de l'app › Installer maintenant")
+                .setContentTitle("Mise à jour de Poignet ${rel.versionName} disponible")
+                .setContentText(how).setStyle(NotificationCompat.BigTextStyle().bigText(how))
                 .setContentIntent(pi).setAutoCancel(true).build())
-        Journal.i("mise à jour", "version ${c.release.versionName} disponible")
+        Journal.i("mise à jour", "version ${rel.versionName} disponible")
     }
 
     // ───────────── routage descendant ─────────────
