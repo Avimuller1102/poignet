@@ -65,8 +65,8 @@ class NotificationBridge : NotificationListenerService() {
         // Relais Telegram : les messages du bot sont pour la montre. Sur le téléphone, on les masque et on ne
         // les renvoie jamais (sinon boucle infinie).
         val tg = store.telegram.value
-        if (tg.enabled && fr.poignet.core.TelegramFormat.isOwnBotNotification(
-                sbn.packageName, sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(), tg.botName)) {
+        if (tg.enabled && sbn.packageName in fr.poignet.core.TelegramFormat.TELEGRAM_PACKAGES && fr.poignet.core.TelegramFormat.isOwnBotNotification(
+                sbn.packageName, sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(), tg.botName, allText(sbn.notification))) {
             runCatching { cancelNotification(sbn.key) }
             return
         }
@@ -287,4 +287,15 @@ class NotificationBridge : NotificationListenerService() {
 
         fun component(ctx: Context) = ComponentName(ctx, NotificationBridge::class.java)
     }
+
+    /** Tout le texte d'une notification (titre, texte, lignes, messages), pour y chercher la marque du bot. */
+    private fun allText(n: Notification): String = runCatching {
+        val e = n.extras ?: return@runCatching ""
+        buildString {
+            append(e.getCharSequence(Notification.EXTRA_TEXT)); append('\n')
+            append(e.getCharSequence(Notification.EXTRA_BIG_TEXT)); append('\n')
+            e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { append(it); append('\n') }
+            androidx.core.app.NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)?.messages?.forEach { append(it.text); append('\n') }
+        }
+    }.getOrDefault("")
 }

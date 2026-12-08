@@ -113,15 +113,15 @@ object TelegramFormat {
     }
 
     private fun notif(n: Notif, discreet: Boolean): Out? {
-        if (n.silent) return null
-        val m = RelayFormat.from(n, "x".repeat(16), RelayFormat.Prefs(discreet = discreet)) ?: return null
+        // « Silencieux » (heures calmes, téléphone en main…) = envoyé sans vibrer, jamais perdu.
+        val m = RelayFormat.from(n.copy(silent = false), "x".repeat(16), RelayFormat.Prefs(discreet = discreet)) ?: return null
         val reply = n.acts.firstOrNull { it.input }
         val quick = if (reply == null) emptyList() else (reply.sugg.filter { it.isNotBlank() } + DEFAULT_QUICK).distinct().take(3)
         val rows = mutableListOf<List<Pair<String, String>>>()
         if (quick.isNotEmpty()) rows += quick.mapIndexed { i, q -> "💬 ${q.take(24)}" to "q|$i" }.chunked(2)
         rows += listOf("✓ Lu" to "l")
         val label = if (discreet) n.app.ifBlank { "Téléphone" } else m.title
-        return Out(clip("${m.title}\n${m.message}"), buttons = rows, notifId = n.id, replyAction = reply?.i, quick = quick, label = label)
+        return Out(clip("${m.title}\n${m.message}"), silent = n.silent, buttons = rows, notifId = n.id, replyAction = reply?.i, quick = quick, label = label)
     }
 
     /** Bouton touché sous une notification : réponse rapide n° [quick], ou « marquer comme lu ». */
@@ -216,12 +216,17 @@ object TelegramFormat {
      * Notification Android venant du bot lui-même (Telegram du téléphone) : à masquer et à ne jamais
      * renvoyer, sinon chaque message reviendrait en boucle.
      */
-    fun isOwnBotNotification(pkg: String, title: String?, botName: String): Boolean {
-        if (pkg !in TELEGRAM_PACKAGES || botName.isBlank()) return false
+    fun isOwnBotNotification(pkg: String, title: String?, botName: String, text: String? = null): Boolean {
+        if (pkg !in TELEGRAM_PACKAGES) return false
+        if (text != null && MARK in text) return true // marque invisible : marche même si le bot a été renommé
+        if (botName.isBlank()) return false
         val t = title?.trim().orEmpty()
         return t.equals(botName, ignoreCase = true) || t.startsWith("$botName ", ignoreCase = true) ||
             t.startsWith("$botName:", ignoreCase = true) || t.startsWith("$botName (", ignoreCase = true)
     }
+
+    /** Caractère invisible placé au début de chaque message du bot, pour le reconnaître à coup sûr. */
+    const val MARK = "\u2063"
 
     private fun clip(s: String) = if (s.length <= MAX_CHARS) s else s.take(MAX_CHARS - 1).trimEnd() + "…"
 }

@@ -144,7 +144,7 @@ class NotificationPolicy(private val clock: () -> Long = System::currentTimeMill
             }
             val fp = ("call" + n.key).hashCode()
             val prev = lastFingerprint[n.key]
-            if (n.isOngoing && prev != null && prev.first == fp) return Decision.Skip("appel déjà signalé")
+            if ((n.isOngoing || ringing.containsKey(n.key)) && prev != null && prev.first == fp) return Decision.Skip("appel déjà signalé")
             remember(n.key, fp)
             ringing[n.key] = n.pkg
             return Decision.VoipCall(

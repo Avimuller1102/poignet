@@ -19,7 +19,7 @@ class TelegramFormatTest {
     @Test
     fun discreetAndSilentAndDisabled() {
         assertEquals("WhatsApp\nNouveau message", TelegramFormat.from(notif(), prefs.copy(discreet = true))!!.text)
-        assertNull(TelegramFormat.from(notif(silent = true), prefs))
+        assertTrue(TelegramFormat.from(notif(silent = true), prefs)!!.silent) // envoyé sans vibrer, pas perdu
         assertNull(TelegramFormat.from(notif(), prefs.copy(notifications = false)))
         assertNull(TelegramFormat.from(CallEvent(cid = "c", state = "ringing"), prefs.copy(calls = false)))
     }
@@ -53,6 +53,9 @@ class TelegramFormatTest {
         assertFalse(TelegramFormat.isOwnBotNotification("org.telegram.messenger", "Maman", "Poignet"))
         assertFalse(TelegramFormat.isOwnBotNotification("com.whatsapp", "Poignet", "Poignet"))
         assertFalse(TelegramFormat.isOwnBotNotification("org.telegram.messenger", "Poignet", ""))
+        // Bot renommé : reconnu grâce à la marque invisible.
+        assertTrue(TelegramFormat.isOwnBotNotification("org.telegram.messenger", "Nouveau nom", "Poignet", "${TelegramFormat.MARK}Maman · WhatsApp"))
+        assertFalse(TelegramFormat.isOwnBotNotification("com.whatsapp", "Nouveau nom", "Poignet", "${TelegramFormat.MARK}x"))
     }
 
     @Test

@@ -141,7 +141,19 @@ object Updater {
                     Journal.i("mise à jour", "nouvelle version installée")
                     ctx.getSystemService(android.app.NotificationManager::class.java).cancel(44)
                 }
-                else -> Journal.w("mise à jour", "installation refusée (statut $status) : ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""}")
+                else -> {
+                    Journal.w("mise à jour", "installation refusée (statut $status) : ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""}")
+                    if (status == PackageInstaller.STATUS_FAILURE_ABORTED) return // annulée par vous
+                    val open = Intent(ctx, fr.poignet.app.ui.MainActivity::class.java).putExtra("tab", 4)
+                    val pi = PendingIntent.getActivity(ctx, 46, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    val how = "La mise à jour automatique n'a pas pu s'installer. Touchez › Installer maintenant. Sur Samsung, si rien ne se passe : " +
+                        "Paramètres › Sécurité et confidentialité › Bloqueur automatique, désactivez-le le temps de la mise à jour."
+                    ctx.getSystemService(android.app.NotificationManager::class.java).notify(44,
+                        androidx.core.app.NotificationCompat.Builder(ctx, fr.poignet.app.PoignetApp.CH_ALERTS).setSmallIcon(fr.poignet.app.R.drawable.ic_stat)
+                            .setContentTitle("Mise à jour de Poignet bloquée").setContentText(how)
+                            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(how))
+                            .setContentIntent(pi).setAutoCancel(true).build())
+                }
             }
         }
     }

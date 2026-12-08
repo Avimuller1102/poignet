@@ -270,6 +270,7 @@ class LinkService : LifecycleService() {
     }
 
     private fun onNetworkChanged() {
+        fr.poignet.app.relay.TelegramRelay.kick() // réponses de la montre : écoute relancée aussitôt sur le nouveau réseau
         val addrs = LanServer.localAddresses()
         if (addrs != lastLan) {
             lastLan = addrs
@@ -308,7 +309,9 @@ class LinkService : LifecycleService() {
         val inCall = runCatching {
             @Suppress("DEPRECATION")
             getSystemService(android.telephony.TelephonyManager::class.java).callState != android.telephony.TelephonyManager.CALL_STATE_IDLE
-        }.getOrDefault(false)
+        }.getOrDefault(true) ||
+            // Appel WhatsApp / Telegram en cours : l'audio est en mode « communication ».
+            getSystemService(android.media.AudioManager::class.java)?.mode == android.media.AudioManager.MODE_IN_COMMUNICATION
         var failed = false
         if (store.autoUpdate && U.canInstall(this) && !inCall && store.lastAutoUpdateTried != rel.versionCode) {
             store.lastAutoUpdateTried = rel.versionCode
