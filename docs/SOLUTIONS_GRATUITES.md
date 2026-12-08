@@ -13,7 +13,8 @@ Poignet propose quatre solutions gratuites. Elles se combinent.
 | Qui appelle (nom, numéro) | ✅ | ✅ | ✅ | ✅ (app ouverte) |
 | Décrocher / refuser depuis la montre | ✅ boutons (on parle au téléphone ou aux écouteurs) | ❌ | ✅ | ✅ |
 | Contenu complet des notifications | ✅ | ✅ | ✅ | ✅ |
-| Répondre aux messages, musique, agenda… | ❌ | ❌ | ✅ | ✅ |
+| Répondre aux messages (WhatsApp, SMS…) | ✅ | ❌ | ✅ | ✅ |
+| Musique, agenda, météo… | ❌ | ❌ | ✅ | ✅ |
 | Expire tous les 7 jours | **Jamais** (App Store) | **Jamais** (App Store) | Oui : renouvellement automatique (Mac) ou en 2 clics (PC) | Idem |
 | Batterie de la montre | Normale | Normale | Nettement plus sollicitée | Normale |
 | Il faut | **La montre connectée à Internet, c'est tout** | iPhone allumé et connecté | Mac ou PC + iPhone pour installer | Idem |
@@ -37,7 +38,7 @@ de Telegram, à **votre propre bot**. La conversation avec ce bot s'affiche au p
    Paramètres › Appareils › « Associer un appareil », et scannez-le.
 2. Téléphone : dans Telegram, ouvrez **@BotFather**, envoyez `/newbot`, appelez-le « Poignet », copiez le jeton.
 3. Collez le jeton dans Poignet › « Vérifier ».
-4. « Ouvrir @votre_bot » › **Démarrer**, puis « Associer » dans Poignet. Un message de test arrive sur la montre.
+4. « Ouvrir @votre_bot » › **Démarrer**. Poignet s'associe tout seul et envoie le mode d'emploi sur la montre.
 5. Pour que le téléphone ne sonne pas en double : conversation du bot › Notifications › Personnaliser › son
    « Aucun ». **Ne coupez pas** ses notifications (la coupure est synchronisée : la montre serait muette aussi).
    Poignet masque de toute façon les messages du bot sur le téléphone et ne les renvoie jamais (pas de boucle).
@@ -46,17 +47,40 @@ de Telegram, à **votre propre bot**. La conversation avec ce bot s'affiche au p
    désactivé (par défaut). Vous lisez alors « Maman · WhatsApp — Tu rentres à quelle heure ? ».
 7. Dehors : point d'accès du téléphone (guide d'installation, étape 6), ou forfait de la montre.
 
+**Répondre aux messages depuis la montre** (WhatsApp, SMS, Messenger, Signal… toute app qui propose « Répondre »
+dans sa notification Android) :
+- touchez une **réponse rapide 💬** sous le message (suggestions d'Android, puis 👍 / OK / J'arrive) ;
+- ou **« Répondre »** sur le message dans Telegram, puis dictez ou écrivez : la réponse part dans la bonne
+  conversation, via l'app d'origine (WhatsApp répond comme WhatsApp) ;
+- sans « Répondre », un texte part à la **dernière conversation reçue** (moins de 15 minutes). Poignet confirme
+  toujours « ✔️ Envoyé à Maman · WhatsApp » ;
+- **✓ Lu** marque le message comme lu sur le téléphone ; un message lu sur le téléphone s'efface de la montre
+  (réglable) ;
+- messages vocaux : non transmis (dictez, le texte dicté part normalement).
+
 **Appels depuis la montre** : sous « 📞 Appel entrant — Maman », des boutons **✅ Décrocher**, **❌ Refuser**,
 **🔕 Silence** et vos réponses rapides par SMS (« Je te rappelle »…). Si l'app montre n'affiche pas les boutons :
 répondez `1` (décrocher), `2` (refuser), `3` (silence), ou dictez un texte, qui part en SMS à l'appelant. Après un
-appel manqué, un texte envoyé dans les 10 minutes part aussi en SMS. Seul votre compte Telegram peut commander le
-téléphone. Poignet n'écoute la conversation du bot que pendant un appel (et 10 minutes après un appel manqué).
+appel manqué, un texte (ou « Répondre » sur l'appel manqué) part en SMS.
+
+**Commandes** (menu « / » du bot) : `/sonner` fait sonner le téléphone pour le retrouver, `/stop`, `/etat`
+(batterie, sonnerie), `/aide`.
+
+**Sécurité** : seul votre compte Telegram (celui qui a touché « Démarrer ») peut commander le téléphone ; les
+messages et boutons de toute autre personne sont ignorés. Ne partagez jamais le jeton du bot.
+
+**Batterie du téléphone** : Poignet garde une seule connexion en attente vers Telegram (« interrogation longue »),
+réveillée seulement quand vous touchez un bouton ou écrivez : consommation très faible. Laissez Poignet exempté de
+l'optimisation de batterie (Diagnostic le vérifie).
 
 **Limites, honnêtement** :
 - Décrocher depuis la montre lance l'appel **sur le téléphone** : haut-parleur automatique, ou vos écouteurs
   Bluetooth s'ils sont connectés. Le son ne peut pas passer dans la montre : Android interdit aux apps de capter
   l'audio d'un appel, et l'Apple Watch ne se connecte pas en kit mains libres à un téléphone Android.
-- Les boutons sous un message de bot dépendent de l'app montre (TGWatch les gère ; sinon, réponses 1/2/3).
+- Les boutons sous un message de bot dépendent de l'app montre (TGWatch les gère ; sinon, « Répondre » et
+  réponses 1/2/3 fonctionnent partout).
+- Une réponse n'est possible que tant que la notification est encore sur le téléphone (comme sur une montre
+  Wear OS) : si vous l'avez lue ou effacée sur le téléphone, Poignet vous le dit.
 - L'app officielle se présente comme autonome ; si elle exigeait un iPhone pour se connecter chez vous, les apps
   « TGWatch » et « Pigeon for Telegram » (App Store de la montre, lecture gratuite) se connectent par QR code depuis
   n'importe quel Telegram, y compris Android.

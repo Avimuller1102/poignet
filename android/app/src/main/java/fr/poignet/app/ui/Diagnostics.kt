@@ -49,6 +49,7 @@ object Diagnostics {
         out += when {
             !tg.enabled -> Check("Relais Telegram", CheckLevel.INFO, "Désactivé. Montre seule, sans iPhone ni ordinateur : Réglages › Relais Telegram.")
             tg.chatId == 0L -> Check("Relais Telegram", CheckLevel.WARN, "Activé mais pas encore associé : terminez les étapes dans Réglages › Relais Telegram.")
+            !tgStatus.listening -> Check("Relais Telegram", CheckLevel.WARN, "Envoi actif, mais l'écoute de la montre (réponses, boutons) est arrêtée : vérifiez Internet ; elle reprend au prochain message.")
             tgStatus.lastError != null -> Check("Relais Telegram", CheckLevel.FAIL, "Dernier envoi en échec : ${tgStatus.lastError}")
             tgStatus.lastOk > 0 -> Check("Relais Telegram", CheckLevel.OK, "Actif (${tgStatus.sentToday} envoi(s) aujourd'hui)")
             else -> Check("Relais Telegram", CheckLevel.INFO, "Actif — touchez « Envoyer un test » pour vérifier.")

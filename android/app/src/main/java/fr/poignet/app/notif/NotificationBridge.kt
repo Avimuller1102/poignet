@@ -130,14 +130,14 @@ class NotificationBridge : NotificationListenerService() {
         return fire(action, text)
     }
 
-    fun markRead(id: String) {
-        val key = forwarded[id] ?: return
-        val sbn = activeNotifications?.firstOrNull { it.key == key } ?: return
+    fun markRead(id: String): Boolean {
+        val key = forwarded[id] ?: return false
+        val sbn = activeNotifications?.firstOrNull { it.key == key } ?: return false
         val action = sbn.notification.actions?.firstOrNull {
             it.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ ||
                 it.title?.toString()?.lowercase()?.let { t -> "lu" in t.split(' ') || "read" in t } == true
         }
-        if (action != null) fire(action, null) else dismiss(id)
+        return if (action != null) fire(action, null) else { dismiss(id); true }
     }
 
     fun voipAnswer(cid: String, accept: Boolean): Boolean {

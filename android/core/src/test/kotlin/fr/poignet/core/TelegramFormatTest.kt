@@ -89,4 +89,53 @@ class TelegramFormatTest {
         assertNull(TelegramFormat.parseReply("/start"))
         assertNull(TelegramFormat.parseReply("  "))
     }
+
+    @Test
+    fun messagesCanBeAnsweredFromTheWatch() {
+        val n = notif().copy(acts = listOf(NotifAction(0, "Marquer comme lu"), NotifAction(1, "Répondre", input = true, sugg = listOf("D'accord", ""))))
+        val out = TelegramFormat.from(n, prefs)!!
+        assertEquals(1, out.replyAction)
+        assertEquals("n1", out.notifId)
+        assertEquals(listOf("D'accord", "👍", "OK"), out.quick)
+        assertEquals(listOf("q|0", "q|1", "q|2", "l"), out.buttons.flatten().map { it.second })
+        assertEquals("Maman · WhatsApp", out.label)
+        // Sans action de réponse : seulement « Lu ».
+        val plain = TelegramFormat.from(notif(), prefs)!!
+        assertNull(plain.replyAction)
+        assertEquals(listOf("l"), plain.buttons.flatten().map { it.second })
+        // Mode discret : on ne nomme pas l'expéditeur dans les confirmations.
+        assertEquals("WhatsApp", TelegramFormat.from(n, prefs.copy(discreet = true))!!.label)
+        assertEquals(TelegramFormat.NotifTap.Quick(2), TelegramFormat.parseNotifTap("q|2"))
+        assertEquals(TelegramFormat.NotifTap.Read, TelegramFormat.parseNotifTap("l"))
+        assertNull(TelegramFormat.parseNotifTap("a|gsm-1"))
+    }
+
+    @Test
+    fun replyGoesToTheRightPerson() {
+        val now = 10_000_000L
+        val maman = TelegramFormat.Sent("n1", 1, emptyList(), "Maman · WhatsApp", now - 60_000)
+        val paul = TelegramFormat.Sent("n2", 1, emptyList(), "Paul · SMS", now - 10_000)
+        val noReply = TelegramFormat.Sent("n3", null, emptyList(), "Banque", now)
+        val call = CallEvent(cid = "c", state = "missed", name = "Léa", num = "0600000000")
+        // Message cité : toujours lui, même s'il y a plus récent.
+        assertEquals(TelegramFormat.ReplyTarget.ToNotif(maman), TelegramFormat.pickReplyTarget(maman, paul, null, now))
+        assertTrue(TelegramFormat.pickReplyTarget(noReply, paul, null, now) is TelegramFormat.ReplyTarget.None)
+        // Sinon : le plus récent entre conversation et appel manqué.
+        assertEquals(TelegramFormat.ReplyTarget.ToNotif(paul), TelegramFormat.pickReplyTarget(null, paul, call to now - 30_000, now))
+        assertEquals(TelegramFormat.ReplyTarget.ToCaller(call), TelegramFormat.pickReplyTarget(null, maman, call to now - 30_000, now))
+        // Trop ancien (> 15 min) : on demande de citer le message.
+        assertTrue(TelegramFormat.pickReplyTarget(null, paul.copy(at = now - 16 * 60_000), null, now) is TelegramFormat.ReplyTarget.None)
+        // Appel WhatsApp manqué : pas de SMS possible.
+        assertTrue(TelegramFormat.pickReplyTarget(null, null, call.copy(src = "whatsapp") to now, now) is TelegramFormat.ReplyTarget.None)
+    }
+
+    @Test
+    fun botCommands() {
+        assertEquals(TelegramFormat.BotCommand.HELP, TelegramFormat.parseBotCommand("/start poignet"))
+        assertEquals(TelegramFormat.BotCommand.RING, TelegramFormat.parseBotCommand("/sonner@PoignetBot"))
+        assertEquals(TelegramFormat.BotCommand.STATUS, TelegramFormat.parseBotCommand("/etat"))
+        assertNull(TelegramFormat.parseBotCommand("sonner"))
+        assertNull(TelegramFormat.parseBotCommand("/inconnu"))
+        assertTrue(TelegramFormat.BotCommand.entries.all { it.cmd.matches(Regex("^[a-z0-9_]{1,32}$")) })
+    }
 }

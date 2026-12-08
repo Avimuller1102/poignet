@@ -120,9 +120,9 @@ class LinkService : LifecycleService() {
         store = PoignetApp.instance.store
         apns = ApnsSender(store)
         callController = CallController(this)
-        // Relais Telegram : boutons « Décrocher / Refuser / SMS » touchés sur la montre.
-        fr.poignet.app.relay.TelegramRelay.onCommand = { cmd, c ->
-            when (cmd) {
+        // Relais Telegram : ce que vous faites sur la montre (boutons, réponses, commandes).
+        fr.poignet.app.relay.TelegramRelay.actions = object : fr.poignet.app.relay.TelegramRelay.Actions {
+            override fun call(cmd: fr.poignet.core.TelegramFormat.Command, c: fr.poignet.core.CallEvent): Boolean = when (cmd) {
                 fr.poignet.core.TelegramFormat.Command.Accept -> callController.accept(c.cid, speakerIfNoHeadset = true)
                 fr.poignet.core.TelegramFormat.Command.Reject -> callController.reject(c.cid)
                 fr.poignet.core.TelegramFormat.Command.Silence -> callController.silence()
@@ -130,6 +130,15 @@ class LinkService : LifecycleService() {
                     if (c.state == "ringing") callController.reject(c.cid)
                     c.src == "gsm" && c.num.isNotBlank() && callController.sms(c.num, cmd.text)
                 }
+            }
+            override fun reply(notifId: String, action: Int, text: String) =
+                fr.poignet.app.notif.NotificationBridge.instance?.runAction(notifId, action, text) == true
+            override fun markRead(notifId: String) = fr.poignet.app.notif.NotificationBridge.instance?.markRead(notifId) == true
+            override fun ring(on: Boolean) { main.post { if (on) FindPhone.start(this@LinkService) else FindPhone.stop(this@LinkService) } }
+            override fun status(): String {
+                val st = DataSync.status(this@LinkService)
+                val ringer = when (st.ringer) { "silent" -> "silencieux"; "vibrate" -> "vibreur"; else -> "sonnerie" }
+                return "📱 Téléphone : batterie ${if (st.bat >= 0) "${st.bat} %" else "?"}${if (st.chg) " (en charge)" else ""}, $ringer${if (st.dnd) ", Ne pas déranger" else ""}."
             }
         }
         health = HealthWriter(this)
@@ -149,6 +158,7 @@ class LinkService : LifecycleService() {
             onMessage = { m, via -> lifecycleScope.launch(uplink) { onMessage(m, via) } },
             onRejected = { why, via -> Journal.w("liaison", "${via.label} : $why") },
         )
+        if (fr.poignet.app.relay.TelegramRelay.ready(store)) fr.poignet.app.relay.TelegramRelay.start(store)
         if (engine != null) startTransports() else {
             Journal.i("liaison", "mode relais seul (iPhone/Telegram)")
             goForeground(if (store.telegram.value.enabled) "Relais vers la montre actif" else "Relais iPhone actif")
@@ -166,7 +176,8 @@ class LinkService : LifecycleService() {
 
     override fun onDestroy() {
         instance = null
-        fr.poignet.app.relay.TelegramRelay.onCommand = null
+        fr.poignet.app.relay.TelegramRelay.actions = null
+        fr.poignet.app.relay.TelegramRelay.stop()
         ble?.stop()
         lan.stop()
         calls?.stop()

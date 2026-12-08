@@ -92,7 +92,8 @@ fun TelegramCard() {
                     is TelegramRelay.Setup.Ok -> {
                         store.telegramToken = token
                         store.updateTelegram { it.copy(botName = r.name, botUsername = r.username, chatId = 0) }
-                        info = "✅ Bot « ${r.name} » trouvé. Étape suivante : ouvrez-le et touchez « Démarrer »."
+                        info = "✅ Bot « ${r.name} » trouvé. Ouvrez-le et touchez « Démarrer » : l'association se fait toute seule."
+                        TelegramRelay.beginLinking(store)
                     }
                     is TelegramRelay.Setup.Error -> info = "⚠️ ${r.why}"
                     else -> {}
@@ -102,24 +103,20 @@ fun TelegramCard() {
         }) { Text("Vérifier") }
     }
     if (p.botUsername.isNotBlank()) {
-        TgStep("4", "Ouvrez votre bot et touchez « Démarrer », puis « Associer ».") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { open(ctx, "https://t.me/${p.botUsername}") }) { Text("Ouvrir @${p.botUsername}") }
-                Button(enabled = !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        when (val r = TelegramRelay.link(store.telegramToken.orEmpty())) {
-                            is TelegramRelay.Setup.Linked -> {
-                                store.updateTelegram { it.copy(chatId = r.chatId) }
-                                info = "✅ Associé à ${r.who}. Touchez « Envoyer un test »."
-                                TelegramRelay.test(store)
-                            }
-                            is TelegramRelay.Setup.Error -> info = "⚠️ ${r.why}"
-                            else -> {}
-                        }
-                        busy = false
-                    }
-                }) { Text("Associer") }
+        TgStep("4", "Ouvrez votre bot et touchez « Démarrer ». Poignet s'associe tout seul et vous envoie le mode d'emploi sur la montre.") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    if (p.chatId == 0L) TelegramRelay.beginLinking(store)
+                    open(ctx, "https://t.me/${p.botUsername}?start=poignet")
+                }) { Text("Ouvrir @${p.botUsername}") }
+                Text(
+                    when {
+                        p.chatId != 0L -> "✅ Associé"
+                        st.linkingUntil > System.currentTimeMillis() -> "⏳ En attente de « Démarrer »…"
+                        else -> ""
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }
@@ -128,10 +125,11 @@ fun TelegramCard() {
         "Poignet masque de toute façon ses messages sur ce téléphone.")
     TgStep("6", "Pour lire le texte complet des messages au poignet : montre › Réglages › Notifications › désactivez « Toucher pour afficher la notification complète ». " +
         "Dans Telegram, laissez « Aperçu des messages » activé. Le mode discret de Poignet (Options) doit rester désactivé, c'est le réglage par défaut.")
-    TgStep("7", "Appels : sous « Appel entrant », touchez ✅ Décrocher, ❌ Refuser, 🔕 Silence ou une réponse SMS. Si votre app montre n'affiche pas les boutons, " +
-        "répondez 1, 2 ou 3, ou dictez un texte : il part en SMS. Après un appel manqué, un texte envoyé dans les 10 minutes part aussi en SMS. " +
-        "La conversation se fait sur le téléphone : haut-parleur activé automatiquement, ou vos écouteurs Bluetooth s'ils sont connectés.")
-    TgStep("8", "Hors de chez vous, donnez Internet à la montre : point d'accès de ce téléphone (guide d'installation, étape 6) ou forfait de la montre.")
+    TgStep("7", "Répondre aux messages (WhatsApp, SMS, Messenger…) : touchez une réponse rapide 💬 sous le message, ou « Répondre » sur le message puis dictez. " +
+        "Sans « Répondre », votre texte part à la dernière conversation reçue (moins de 15 min). Poignet confirme toujours à qui c'est parti. « ✓ Lu » marque comme lu.")
+    TgStep("8", "Appels : ✅ Décrocher, ❌ Refuser, 🔕 Silence ou réponse SMS (ou répondez 1, 2, 3, ou un texte). Après un appel manqué, un texte part en SMS. " +
+        "La conversation se fait sur le téléphone : haut-parleur automatique, ou vos écouteurs Bluetooth s'ils sont connectés. /sonner fait sonner le téléphone.")
+    TgStep("9", "Hors de chez vous, donnez Internet à la montre : point d'accès de ce téléphone (guide d'installation, étape 6) ou forfait de la montre.")
     info?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp)) }
 
     Spacer(Modifier.height(8.dp))
@@ -142,6 +140,7 @@ fun TelegramCard() {
     val state = when {
         p.chatId == 0L -> "Pas encore associé."
         st.lastError != null -> "⚠️ ${st.lastError}"
+        !st.listening -> "⚠️ Écoute de la montre arrêtée (pas d'Internet ?). Elle reprend toute seule."
         st.lastOk > 0 -> "✅ Dernier envoi : ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(st.lastOk))} · ${st.sentToday} aujourd'hui"
         else -> "Prêt. Aucun envoi pour l'instant."
     }
@@ -153,6 +152,7 @@ fun TelegramCard() {
         TgToggle("Mode discret", "N'envoie que le nom de l'application (« Nouveau message »), jamais le contenu.", p.discreet) { v ->
             store.updateTelegram { it.copy(discreet = v) }
         }
+        TgToggle("Effacer de la montre ce qui est lu sur le téléphone", null, p.cleanRead) { v -> store.updateTelegram { it.copy(cleanRead = v) } }
         TgToggle("Pas de doublon avec l'app montre", "Quand l'app Poignet de la montre est connectée en direct, le relais se tait.", p.skipWhenWatchAppConnected) { v ->
             store.updateTelegram { it.copy(skipWhenWatchAppConnected = v) }
         }

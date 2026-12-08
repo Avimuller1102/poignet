@@ -128,6 +128,8 @@ data class TelegramPrefs(
     val calls: Boolean = true,
     val discreet: Boolean = false,
     val skipWhenWatchAppConnected: Boolean = true,
+    /** Message lu ou effacé sur le téléphone : effacé aussi de la conversation de la montre. */
+    val cleanRead: Boolean = true,
 )
 
 /** Préférences de l'application ; les secrets passent par [KeyVault]. */

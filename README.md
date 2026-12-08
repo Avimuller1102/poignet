@@ -13,8 +13,9 @@ agenda, contacts, batterie, recherche du téléphone, météo, appareil photo, s
 
 - **Relais Telegram** (recommandé, **montre seule : ni iPhone ni ordinateur**) : le téléphone envoie notifications et
   appels à un bot Telegram personnel ; l'app Telegram autonome de l'Apple Watch (App Store de la montre, watchOS 26)
-  les affiche (texte complet), iPhone éteint ou absent, sans réinstallation. Boutons Décrocher / Refuser / SMS
-  sous chaque appel. La montre a besoin d'Internet (Wi-Fi, point d'accès du
+  les affiche (texte complet), iPhone éteint ou absent, sans réinstallation. Répondre aux messages
+  (WhatsApp, SMS…) par réponses rapides ou dictée ; boutons Décrocher / Refuser / SMS sous chaque appel ;
+  `/sonner` pour retrouver le téléphone. La montre a besoin d'Internet (Wi-Fi, point d'accès du
   téléphone ou forfait). Réglages › Relais Telegram sur le téléphone.
 - **Relais iPhone** : même principe avec l'app ntfy d'un iPhone resté allumé à la maison.
   Réglages › Relais iPhone sur le téléphone.

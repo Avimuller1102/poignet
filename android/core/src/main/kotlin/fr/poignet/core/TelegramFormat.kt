@@ -20,7 +20,18 @@ object TelegramFormat {
         val silent: Boolean = false,
         val buttons: List<List<Pair<String, String>>> = emptyList(),
         val cid: String? = null,
+        /** Notification Android d'origine (pour y répondre ou la marquer comme lue depuis la montre). */
+        val notifId: String? = null,
+        /** Action Android qui accepte une réponse écrite (RemoteInput), si la notification en a une. */
+        val replyAction: Int? = null,
+        /** Réponses rapides proposées en boutons (même ordre que les boutons « q|i »). */
+        val quick: List<String> = emptyList(),
+        /** Titre de la conversation (« Maman · WhatsApp »), pour confirmer à qui part une réponse. */
+        val label: String = "",
     )
+
+    /** Réponses rapides par défaut quand Android n'en suggère pas (courtes : faciles à toucher au poignet). */
+    val DEFAULT_QUICK = listOf("👍", "OK", "J'arrive", "Je te rappelle")
 
     /** Commande reçue de la montre pour un appel. */
     sealed interface Command {
@@ -104,7 +115,86 @@ object TelegramFormat {
     private fun notif(n: Notif, discreet: Boolean): Out? {
         if (n.silent) return null
         val m = RelayFormat.from(n, "x".repeat(16), RelayFormat.Prefs(discreet = discreet)) ?: return null
-        return Out(clip("${m.title}\n${m.message}"))
+        val reply = n.acts.firstOrNull { it.input }
+        val quick = if (reply == null) emptyList() else (reply.sugg.filter { it.isNotBlank() } + DEFAULT_QUICK).distinct().take(3)
+        val rows = mutableListOf<List<Pair<String, String>>>()
+        if (quick.isNotEmpty()) rows += quick.mapIndexed { i, q -> "💬 ${q.take(24)}" to "q|$i" }.chunked(2)
+        rows += listOf("✓ Lu" to "l")
+        val label = if (discreet) n.app.ifBlank { "Téléphone" } else m.title
+        return Out(clip("${m.title}\n${m.message}"), buttons = rows, notifId = n.id, replyAction = reply?.i, quick = quick, label = label)
+    }
+
+    /** Bouton touché sous une notification : réponse rapide n° [quick], ou « marquer comme lu ». */
+    sealed interface NotifTap {
+        data class Quick(val index: Int) : NotifTap
+        data object Read : NotifTap
+    }
+
+    fun parseNotifTap(d: String): NotifTap? = when {
+        d == "l" -> NotifTap.Read
+        d.startsWith("q|") -> d.removePrefix("q|").toIntOrNull()?.let { NotifTap.Quick(it) }
+        else -> null
+    }
+
+    /** Commandes du bot (menu « / » de Telegram). */
+    enum class BotCommand(val cmd: String, val help: String) {
+        HELP("aide", "Mode d'emploi"),
+        STATUS("etat", "Batterie et sonnerie du téléphone"),
+        RING("sonner", "Faire sonner le téléphone (le retrouver)"),
+        STOP("stop", "Arrêter la sonnerie du téléphone"),
+    }
+
+    fun parseBotCommand(text: String?): BotCommand? {
+        val t = text?.trim()?.lowercase() ?: return null
+        if (!t.startsWith("/")) return null
+        val c = t.removePrefix("/").substringBefore(' ').substringBefore('@')
+        return when (c) {
+            "start", "aide", "help" -> BotCommand.HELP
+            "etat", "état", "status" -> BotCommand.STATUS
+            "sonner", "ring", "trouver" -> BotCommand.RING
+            "stop", "arreter", "arrêter" -> BotCommand.STOP
+            else -> null
+        }
+    }
+
+    val HELP_TEXT = """
+        |Poignet est relié à cette montre ✅
+        |
+        |• Notifications : texte complet, comme sur le téléphone.
+        |• Répondre à un message (WhatsApp, SMS…) : touchez une réponse rapide 💬, ou répondez à la notification (« Répondre ») en dictant ou en écrivant.
+        |  Sans « Répondre », votre texte part à la dernière conversation reçue (moins de 15 min) ; Poignet confirme toujours à qui.
+        |• ✓ Lu : marque le message comme lu sur le téléphone.
+        |• Appels : ✅ Décrocher, ❌ Refuser, 🔕 Silence, ou réponse SMS. Sans boutons : 1, 2, 3 ou un texte.
+        |• /sonner : faire sonner le téléphone · /stop · /etat : batterie.
+    """.trimMargin()
+
+    /** Qui reçoit un texte écrit dans la conversation du bot (hors appel qui sonne). */
+    sealed interface ReplyTarget {
+        data class ToNotif(val sent: Sent) : ReplyTarget
+        data class ToCaller(val call: CallEvent) : ReplyTarget
+        data class None(val why: String) : ReplyTarget
+    }
+
+    /** Message de notification déjà envoyé à la montre. */
+    data class Sent(val notifId: String, val replyAction: Int?, val quick: List<String>, val label: String, val at: Long)
+
+    /** Fenêtre pendant laquelle un texte sans « Répondre » part à la dernière conversation. */
+    const val PLAIN_REPLY_WINDOW_MS = 15 * 60_000L
+
+    /**
+     * Choix du destinataire : la notification citée (« Répondre ») d'abord ; sinon le plus récent entre la
+     * dernière conversation et le dernier appel manqué, s'il date de moins de 15 min.
+     */
+    fun pickReplyTarget(quoted: Sent?, lastNotif: Sent?, lastMissed: Pair<CallEvent, Long>?, now: Long): ReplyTarget {
+        if (quoted != null) return if (quoted.replyAction != null) ReplyTarget.ToNotif(quoted)
+        else ReplyTarget.None("Ce message ne permet pas de réponse (l'application ne la propose pas).")
+        val n = lastNotif?.takeIf { it.replyAction != null && now - it.at < PLAIN_REPLY_WINDOW_MS }
+        val c = lastMissed?.takeIf { now - it.second < PLAIN_REPLY_WINDOW_MS && it.first.src == "gsm" && it.first.num.isNotBlank() }
+        return when {
+            n != null && (c == null || n.at >= c.second) -> ReplyTarget.ToNotif(n)
+            c != null -> ReplyTarget.ToCaller(c.first)
+            else -> ReplyTarget.None("À qui répondre ? Utilisez « Répondre » sur la notification voulue (ou une réponse rapide 💬).")
+        }
     }
 
     private fun call(c: CallEvent, quickReplies: List<String>): Out? {

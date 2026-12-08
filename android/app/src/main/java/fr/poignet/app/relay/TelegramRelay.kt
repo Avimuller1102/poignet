@@ -5,13 +5,19 @@ import fr.poignet.app.data.Store
 import fr.poignet.core.CallEvent
 import fr.poignet.core.Msg
 import fr.poignet.core.RelayFormat
+import fr.poignet.core.Remove
 import fr.poignet.core.TelegramFormat
+import fr.poignet.core.TelegramFormat.Command
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonArray
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -20,173 +26,121 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.addJsonArray
-import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import java.util.concurrent.ConcurrentHashMap
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Envoi des notifications et appels à un bot Telegram personnel (API Bot, gratuite) : l'app Telegram
- * autonome de l'Apple Watch les affiche sans iPhone (voir [TelegramFormat]).
+ * Relais Telegram (voir [TelegramFormat]) : envoie notifications et appels à un bot personnel, et écoute en
+ * continu ce que vous faites sur la montre (réponses aux messages, boutons d'appel, commandes).
+ *
+ * Écoute par « interrogation longue » (getUpdates, 50 s) : une seule connexion en attente, réveillée par Telegram
+ * dès que vous touchez un bouton ou envoyez un texte. Coût en batterie et en données très faible.
  */
 object TelegramRelay {
-    data class Status(val lastOk: Long = 0, val lastError: String? = null, val sentToday: Int = 0, val pausedUntil: Long = 0)
+    data class Status(
+        val lastOk: Long = 0,
+        val lastError: String? = null,
+        val sentToday: Int = 0,
+        val pausedUntil: Long = 0,
+        /** L'écoute de la montre tourne. */
+        val listening: Boolean = false,
+        /** En attente de « Démarrer » dans le bot (association automatique). */
+        val linkingUntil: Long = 0,
+    )
+
+    /** Ce que la montre peut demander au téléphone (branché par LinkService). */
+    interface Actions {
+        fun call(cmd: Command, c: CallEvent): Boolean
+        fun reply(notifId: String, action: Int, text: String): Boolean
+        fun markRead(notifId: String): Boolean
+        fun ring(on: Boolean)
+        fun status(): String
+    }
+
+    @Volatile var actions: Actions? = null
 
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status
 
     private const val API = "https://api.telegram.org"
+    private const val POLL_SECONDS = 50
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "poignet-telegram").apply { isDaemon = true } }
+    private val poller = Executors.newSingleThreadExecutor { r -> Thread(r, "poignet-telegram-ecoute").apply { isDaemon = true } }
     private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS) // > attente longue (25 s)
+        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(POLL_SECONDS + 15L, TimeUnit.SECONDS).callTimeout(POLL_SECONDS + 20L, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true).build()
     private val json = Json { ignoreUnknownKeys = true }
     private val JSON = "application/json; charset=utf-8".toMediaType()
     private var day = 0L
+
+    // ───────────── mémoire des messages envoyés ─────────────
+
+    /** Message Telegram -> notification d'origine (300 derniers). */
+    private val sentByMsg: MutableMap<Long, TelegramFormat.Sent> = Collections.synchronizedMap(object : LinkedHashMap<Long, TelegramFormat.Sent>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, TelegramFormat.Sent>?) = size > 300
+    })
+    private val msgByNotif = ConcurrentHashMap<String, Long>()
+    @Volatile private var lastNotif: TelegramFormat.Sent? = null
+    /** Appel -> message Telegram (boutons à retirer quand l'appel se termine). */
+    private val callMessages = ConcurrentHashMap<String, Long>()
+    /** Message Telegram d'un appel manqué -> appel (« Répondre » dessus = SMS à l'appelant). */
+    private val missedByMsg = ConcurrentHashMap<Long, CallEvent>()
+    @Volatile private var ringing: CallEvent? = null
+    @Volatile private var missed: Pair<CallEvent, Long>? = null
+
+    @Volatile private var polling = false
+    @Volatile private var stopRequested = false
+    private var offset = 0L
 
     fun ready(store: Store): Boolean {
         val p = store.telegram.value
         return p.enabled && p.chatId != 0L && TelegramFormat.isValidToken(store.telegramToken.orEmpty())
     }
 
-    // ───────────── appels : décrocher / refuser depuis la montre ─────────────
-
-    /** Exécute une commande d'appel venue de la montre (branché par LinkService sur le contrôleur d'appels). */
-    @Volatile var onCommand: ((TelegramFormat.Command, CallEvent) -> Boolean)? = null
-
-    @Volatile private var ringing: CallEvent? = null
-    /** Dernier appel manqué : une réponse écrite part en SMS pendant [MISSED_WINDOW_MS]. */
-    @Volatile private var missed: Pair<CallEvent, Long>? = null
-    /** Appel -> message Telegram affiché (pour retirer les boutons quand l'appel se termine). */
-    private val callMessages = ConcurrentHashMap<String, Long>()
-    private val poller = Executors.newSingleThreadExecutor { r -> Thread(r, "poignet-telegram-ecoute").apply { isDaemon = true } }
-    @Volatile private var polling = false
-    private var offset = 0L
-    private const val MISSED_WINDOW_MS = 10 * 60_000L
+    // ───────────── envoi vers la montre ─────────────
 
     fun offer(store: Store, msg: Msg, watchAppConnected: Boolean) {
         if (!ready(store)) return
         val p = store.telegram.value
+        val token = store.telegramToken!!.trim()
+        if (msg is Remove) {
+            // Lu ou effacé sur le téléphone : on l'efface aussi de la montre (réglable).
+            if (p.cleanRead) msgByNotif.remove(msg.id)?.let { mid ->
+                sentByMsg.remove(mid)
+                exec.execute { call(token, "deleteMessage", buildJsonObject { put("chat_id", p.chatId); put("message_id", mid) }) }
+            }
+            return
+        }
         if (msg is CallEvent && p.calls) trackCall(store, msg)
         if (watchAppConnected && p.skipWhenWatchAppConnected) return
         val out = TelegramFormat.from(msg, RelayFormat.Prefs(p.notifications, p.calls, p.discreet), store.calls.value.quickReplies) ?: return
         val urgent = out.text.startsWith("📞")
         if (!urgent && System.currentTimeMillis() < _status.value.pausedUntil) return
-        val token = store.telegramToken!!.trim()
         exec.execute {
-            val id = send(token, p.chatId, out, attempts = if (urgent) 3 else 1)
+            val id = send(token, p.chatId, out, attempts = if (urgent) 3 else 1) ?: return@execute
             val cid = out.cid
-            if (id != null && cid != null && out.buttons.isNotEmpty()) callMessages[cid] = id
-        }
-    }
-
-    private fun trackCall(store: Store, c: CallEvent) {
-        when (c.state) {
-            "ringing" -> { ringing = c; missed = null; listen(store) }
-            "missed" -> { ringing = null; missed = c to System.currentTimeMillis(); closeButtons(store, c.cid, "Appel manqué"); listen(store) }
-            "active" -> { if (ringing?.cid == c.cid) ringing = null; closeButtons(store, c.cid, "Appel décroché") }
-            "ended" -> { if (ringing?.cid == c.cid) ringing = null; closeButtons(store, c.cid, "Appel terminé") }
-        }
-    }
-
-    /** Retire les boutons du message d'appel (ils ne servent plus) et note ce qui s'est passé. */
-    private fun closeButtons(store: Store, cid: String, note: String) {
-        val mid = callMessages.remove(cid) ?: return
-        val token = store.telegramToken?.trim() ?: return
-        val chat = store.telegram.value.chatId
-        exec.execute {
-            call(token, "editMessageReplyMarkup", buildJsonObject {
-                put("chat_id", chat); put("message_id", mid); putJsonObject("reply_markup") { putJsonArray("inline_keyboard") {} }
-            })
-            Journal.d("telegram", "appel $note : boutons retirés")
-        }
-    }
-
-    /**
-     * Écoute la conversation du bot pendant qu'un appel sonne (et 10 min après un appel manqué) : boutons
-     * touchés sur la montre et réponses écrites. Interrogation longue (« long polling ») : une seule requête
-     * en attente, réveillée par Telegram dès que vous touchez un bouton.
-     */
-    private fun listen(store: Store) {
-        if (polling) return
-        polling = true
-        poller.execute {
-            try {
-                // Ignore ce qui précède l'appel : on part de la dernière mise à jour connue.
-                if (offset == 0L) call(store.telegramToken.orEmpty(), "getUpdates", buildJsonObject { put("offset", -1); put("timeout", 0) })
-                    .getOrNull()?.jsonArray?.lastOrNull()?.jsonObject?.get("update_id")?.jsonPrimitive?.longOrNull?.let { offset = it + 1 }
-                val since = System.currentTimeMillis() / 1000 - 5
-                while (store.telegram.value.enabled && (ringing != null || missed?.let { System.currentTimeMillis() - it.second < MISSED_WINDOW_MS } == true)) {
-                    val r = call(store.telegramToken.orEmpty(), "getUpdates", buildJsonObject {
-                        put("offset", offset); put("timeout", 25)
-                        putJsonArray("allowed_updates") { add(kotlinx.serialization.json.JsonPrimitive("message")); add(kotlinx.serialization.json.JsonPrimitive("callback_query")) }
-                    })
-                    val updates = r.getOrNull()?.jsonArray
-                    if (updates == null) { Thread.sleep(3000); continue }
-                    for (u in updates) {
-                        val o = u.jsonObject
-                        o["update_id"]?.jsonPrimitive?.longOrNull?.let { offset = maxOf(offset, it + 1) }
-                        handleUpdate(store, o, since)
-                    }
-                }
-            } catch (e: InterruptedException) {
-                // arrêt
-            } finally {
-                polling = false
+            val nid = out.notifId
+            if (cid != null && out.buttons.isNotEmpty()) callMessages[cid] = id
+            if (msg is CallEvent && msg.state == "missed") missedByMsg[id] = msg
+            if (nid != null) {
+                val s = TelegramFormat.Sent(nid, out.replyAction, out.quick, out.label, System.currentTimeMillis())
+                sentByMsg[id] = s
+                // Conversation mise à jour (nouveau message) : l'ancienne bulle perd ses boutons, devenus inutiles.
+                msgByNotif.put(nid, id)?.let { old -> if (old != id) removeButtons(token, p.chatId, old) }
+                if (s.replyAction != null) lastNotif = s
             }
         }
-    }
-
-    private fun handleUpdate(store: Store, u: JsonObject, since: Long) {
-        val chat = store.telegram.value.chatId
-        val quick = store.calls.value.quickReplies
-        val token = store.telegramToken.orEmpty()
-        u["callback_query"]?.jsonObject?.let { cb ->
-            val from = cb["from"]?.jsonObject?.get("id")?.jsonPrimitive?.longOrNull
-            val qid = cb["id"]?.jsonPrimitive?.contentOrNull ?: return
-            if (from != chat) return // seul le propriétaire du bot peut commander les appels
-            val parsed = TelegramFormat.parseCallback(cb["data"]?.jsonPrimitive?.contentOrNull.orEmpty(), quick)
-            val target = ringing?.takeIf { parsed != null && (parsed.cid == "*" || parsed.cid == it.cid) }
-            val cmd = parsed?.cmd
-            val reply = when {
-                cmd == null -> "Commande inconnue"
-                target == null -> "L'appel est déjà terminé"
-                run(cmd, target) -> label(cmd)
-                else -> "Impossible : vérifiez les autorisations Téléphone de Poignet"
-            }
-            call(token, "answerCallbackQuery", buildJsonObject { put("callback_query_id", qid); put("text", reply) })
-            return
-        }
-        val m = u["message"]?.jsonObject ?: return
-        if (m["chat"]?.jsonObject?.get("id")?.jsonPrimitive?.longOrNull != chat) return
-        if ((m["date"]?.jsonPrimitive?.longOrNull ?: 0) < since) return
-        val cmd = TelegramFormat.parseReply(m["text"]?.jsonPrimitive?.contentOrNull) ?: return
-        val target = ringing ?: missed?.first?.takeIf { cmd is TelegramFormat.Command.Sms } ?: return
-        val ok = run(cmd, target)
-        send(token, chat, TelegramFormat.Out(if (ok) "✔️ ${label(cmd)}" else "⚠️ Impossible : vérifiez les autorisations Téléphone et SMS de Poignet", silent = true), attempts = 1)
-        if (ok && cmd is TelegramFormat.Command.Sms && ringing == null) missed = null
-    }
-
-    private fun run(cmd: TelegramFormat.Command, c: CallEvent): Boolean {
-        val ok = onCommand?.invoke(cmd, c) ?: false
-        Journal.i("telegram", "commande d'appel depuis la montre : ${label(cmd)} (${if (ok) "ok" else "échec"})")
-        return ok
-    }
-
-    private fun label(cmd: TelegramFormat.Command) = when (cmd) {
-        TelegramFormat.Command.Accept -> "Décroché sur le téléphone"
-        TelegramFormat.Command.Reject -> "Appel refusé"
-        TelegramFormat.Command.Silence -> "Sonnerie coupée"
-        is TelegramFormat.Command.Sms -> "SMS envoyé : ${cmd.text.take(60)}"
+        if (!polling) start(store)
     }
 
     fun test(store: Store) {
@@ -196,9 +150,31 @@ object TelegramRelay {
         exec.execute { send(token, p.chatId, TelegramFormat.Out("Poignet\nTest réussi ✅ Si vous lisez ceci sur la montre, le relais Telegram fonctionne."), attempts = 1) }
     }
 
+    private fun trackCall(store: Store, c: CallEvent) {
+        when (c.state) {
+            "ringing" -> { ringing = c; missed = null }
+            "missed" -> { ringing = null; missed = c to System.currentTimeMillis(); closeCall(store, c.cid) }
+            "active", "ended" -> { if (ringing?.cid == c.cid) ringing = null; closeCall(store, c.cid) }
+        }
+    }
+
+    private fun closeCall(store: Store, cid: String) {
+        val mid = callMessages.remove(cid) ?: return
+        val token = store.telegramToken?.trim() ?: return
+        val chat = store.telegram.value.chatId
+        exec.execute { removeButtons(token, chat, mid) }
+    }
+
+    private fun removeButtons(token: String, chat: Long, mid: Long) {
+        call(token, "editMessageReplyMarkup", buildJsonObject {
+            put("chat_id", chat); put("message_id", mid); putJsonObject("reply_markup") { putJsonArray("inline_keyboard") {} }
+        })
+    }
+
+    // ───────────── association et écoute ─────────────
+
     sealed interface Setup {
         data class Ok(val name: String, val username: String) : Setup
-        data class Linked(val chatId: Long, val who: String) : Setup
         data class Error(val why: String) : Setup
     }
 
@@ -211,20 +187,180 @@ object TelegramRelay {
         )
     }
 
-    /** Trouve la conversation privée ouverte par « Démarrer » dans le bot (getUpdates). */
-    suspend fun link(token: String): Setup = withContext(Dispatchers.IO) {
-        call(token, "getUpdates", buildJsonObject { put("timeout", 0); put("limit", 100) }).fold({ r ->
-            val chats = r.jsonArray.mapNotNull { u ->
-                val m = (u.jsonObject["message"] ?: u.jsonObject["edited_message"])?.jsonObject ?: return@mapNotNull null
-                val chat = m["chat"]?.jsonObject ?: return@mapNotNull null
-                if (chat["type"]?.jsonPrimitive?.contentOrNull != "private") return@mapNotNull null
-                val id = chat["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
-                id to (chat["first_name"]?.jsonPrimitive?.contentOrNull ?: chat["username"]?.jsonPrimitive?.contentOrNull ?: "vous")
-            }
-            chats.lastOrNull()?.let { Setup.Linked(it.first, it.second) }
-                ?: Setup.Error("Aucun message reçu par le bot. Ouvrez-le dans Telegram, touchez « Démarrer », puis réessayez.")
-        }, { Setup.Error(readable(it)) })
+    /** Association automatique : le premier « Démarrer » reçu dans les 10 minutes devient le propriétaire du bot. */
+    fun beginLinking(store: Store) {
+        _status.value = _status.value.copy(linkingUntil = System.currentTimeMillis() + 10 * 60_000)
+        start(store)
     }
+
+    /** Lance l'écoute de la montre (sans effet si elle tourne déjà). */
+    fun start(store: Store) {
+        synchronized(this) {
+            if (polling) return
+            polling = true
+            stopRequested = false
+        }
+        poller.execute {
+            _status.value = _status.value.copy(listening = true)
+            Journal.i("telegram", "écoute de la montre démarrée")
+            var backoff = 5_000L
+            var skipBacklog = true
+            try {
+                while (!stopRequested) {
+                    val p = store.telegram.value
+                    val token = store.telegramToken?.trim().orEmpty()
+                    val linking = p.chatId == 0L && System.currentTimeMillis() < _status.value.linkingUntil
+                    if (!p.enabled || !TelegramFormat.isValidToken(token) || (p.chatId == 0L && !linking)) break
+                    if (skipBacklog && !linking) {
+                        // Au démarrage : ignore ce qui a été écrit pendant que Poignet ne tournait pas.
+                        call(token, "getUpdates", buildJsonObject { put("offset", -1); put("timeout", 0) }).getOrNull()?.jsonArray
+                            ?.lastOrNull()?.jsonObject?.get("update_id")?.jsonPrimitive?.longOrNull?.let { offset = it + 1 }
+                    }
+                    skipBacklog = false
+                    val r = call(token, "getUpdates", buildJsonObject {
+                        put("offset", offset); put("timeout", if (linking) 20 else POLL_SECONDS)
+                        putJsonArray("allowed_updates") { add(JsonPrimitive("message")); add(JsonPrimitive("callback_query")) }
+                    })
+                    val updates = r.getOrNull()?.jsonArray
+                    if (updates == null) {
+                        val why = r.exceptionOrNull()?.message.orEmpty()
+                        if (why.startsWith("fatal:")) { fail(why.removePrefix("fatal:")); break }
+                        Thread.sleep(backoff)
+                        backoff = (backoff * 2).coerceAtMost(60_000)
+                        continue
+                    }
+                    backoff = 5_000L
+                    for (u in updates) {
+                        val o = u.jsonObject
+                        o["update_id"]?.jsonPrimitive?.longOrNull?.let { offset = maxOf(offset, it + 1) }
+                        runCatching { handleUpdate(store, token, o) }.onFailure { Journal.e("telegram", "commande de la montre non traitée", it) }
+                    }
+                }
+            } catch (_: InterruptedException) {
+            } finally {
+                polling = false
+                _status.value = _status.value.copy(listening = false)
+                Journal.i("telegram", "écoute de la montre arrêtée")
+            }
+        }
+    }
+
+    fun stop() { stopRequested = true }
+
+    private fun handleUpdate(store: Store, token: String, u: JsonObject) {
+        val chat = store.telegram.value.chatId
+        u["callback_query"]?.jsonObject?.let { cb -> return handleTap(store, token, chat, cb) }
+        val m = u["message"]?.jsonObject ?: return
+        val c = m["chat"]?.jsonObject ?: return
+        val chatId = c["id"]?.jsonPrimitive?.longOrNull ?: return
+        val text = m["text"]?.jsonPrimitive?.contentOrNull
+        if (chat == 0L) return link(store, token, chatId, c, text)
+        if (chatId != chat) return // seul le propriétaire du bot commande le téléphone
+
+        TelegramFormat.parseBotCommand(text)?.let { return botCommand(token, chat, it) }
+        if (text == null) {
+            if (m.containsKey("voice") || m.containsKey("audio")) note(token, chat, "🎙️ Les messages vocaux ne peuvent pas être transmis : dictez plutôt (le texte dicté part normalement).")
+            return
+        }
+        // Un appel sonne : 1 / 2 / 3 ou un texte (SMS).
+        ringing?.let { call ->
+            val cmd = TelegramFormat.parseReply(text) ?: return
+            val ok = actions?.call(cmd, call) == true
+            return note(token, chat, if (ok) "✔️ ${label(cmd)}" else "⚠️ Impossible : vérifiez les autorisations Téléphone et SMS de Poignet")
+        }
+        val quotedId = m["reply_to_message"]?.jsonObject?.get("message_id")?.jsonPrimitive?.longOrNull
+        quotedId?.let { missedByMsg[it] }?.let { call ->
+            val ok = actions?.call(Command.Sms(text), call) == true
+            return note(token, chat, if (ok) "✔️ SMS envoyé à ${call.name.ifBlank { call.num }}" else "⚠️ SMS impossible : autorisation SMS de Poignet ?")
+        }
+        when (val target = TelegramFormat.pickReplyTarget(quotedId?.let { sentByMsg[it] }, lastNotif, missed, System.currentTimeMillis())) {
+            is TelegramFormat.ReplyTarget.ToNotif -> {
+                val action = target.sent.replyAction ?: return
+                val ok = actions?.reply(target.sent.notifId, action, text) == true
+                note(token, chat, if (ok) "✔️ Envoyé à ${target.sent.label}" else "⚠️ Pas envoyé : la notification n'est plus sur le téléphone (déjà lue ?). Répondez depuis le téléphone.")
+            }
+            is TelegramFormat.ReplyTarget.ToCaller -> {
+                val ok = actions?.call(Command.Sms(text), target.call) == true
+                if (ok) missed = null
+                note(token, chat, if (ok) "✔️ SMS envoyé à ${target.call.name.ifBlank { target.call.num }}" else "⚠️ SMS impossible : autorisation SMS de Poignet ?")
+            }
+            is TelegramFormat.ReplyTarget.None -> note(token, chat, "ℹ️ ${target.why}")
+        }
+    }
+
+    /** Bouton touché sur la montre. */
+    private fun handleTap(store: Store, token: String, chat: Long, cb: JsonObject) {
+        val qid = cb["id"]?.jsonPrimitive?.contentOrNull ?: return
+        val from = cb["from"]?.jsonObject?.get("id")?.jsonPrimitive?.longOrNull
+        val data = cb["data"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val mid = cb["message"]?.jsonObject?.get("message_id")?.jsonPrimitive?.longOrNull
+        fun answer(t: String) { call(token, "answerCallbackQuery", buildJsonObject { put("callback_query_id", qid); put("text", t) }) }
+        if (from != chat || chat == 0L) return answer("Non autorisé")
+
+        val tap = TelegramFormat.parseNotifTap(data)
+        if (tap != null) {
+            val sent = mid?.let { sentByMsg[it] } ?: return answer("Message trop ancien")
+            val action = sent.replyAction
+            val ok: Boolean
+            val msg: String
+            when (tap) {
+                is TelegramFormat.NotifTap.Quick -> {
+                    val txt = sent.quick.getOrNull(tap.index)
+                    ok = txt != null && action != null && actions?.reply(sent.notifId, action, txt) == true
+                    msg = if (ok) "Envoyé à ${sent.label} : $txt" else "Pas envoyé : notification disparue du téléphone"
+                }
+                TelegramFormat.NotifTap.Read -> {
+                    ok = actions?.markRead(sent.notifId) == true
+                    msg = if (ok) "Marqué comme lu" else "Déjà lu sur le téléphone"
+                }
+            }
+            answer(msg)
+            if (ok) removeButtons(token, chat, mid)
+            if (ok && tap is TelegramFormat.NotifTap.Quick) note(token, chat, "✔️ $msg")
+            return
+        }
+        val parsed = TelegramFormat.parseCallback(data, store.calls.value.quickReplies)
+        val cmd = parsed?.cmd
+        val target = ringing?.takeIf { parsed != null && (parsed.cid == "*" || parsed.cid == it.cid) }
+        answer(when {
+            cmd == null -> "Commande inconnue"
+            target == null -> "L'appel est déjà terminé"
+            actions?.call(cmd, target) == true -> label(cmd)
+            else -> "Impossible : vérifiez les autorisations Téléphone de Poignet"
+        })
+    }
+
+    private fun link(store: Store, token: String, chatId: Long, c: JsonObject, text: String?) {
+        if (c["type"]?.jsonPrimitive?.contentOrNull != "private" || text?.trim()?.startsWith("/start") != true) return
+        store.updateTelegram { it.copy(chatId = chatId) }
+        _status.value = _status.value.copy(linkingUntil = 0)
+        Journal.i("telegram", "bot associé")
+        call(token, "setMyCommands", buildJsonObject {
+            putJsonArray("commands") { TelegramFormat.BotCommand.entries.forEach { addJsonObject { put("command", it.cmd); put("description", it.help) } } }
+        })
+        send(token, chatId, TelegramFormat.Out(TelegramFormat.HELP_TEXT), attempts = 2)
+    }
+
+    private fun botCommand(token: String, chat: Long, c: TelegramFormat.BotCommand) {
+        when (c) {
+            TelegramFormat.BotCommand.HELP -> note(token, chat, TelegramFormat.HELP_TEXT)
+            TelegramFormat.BotCommand.STATUS -> note(token, chat, actions?.status() ?: "Service Poignet arrêté sur le téléphone.")
+            TelegramFormat.BotCommand.RING -> { actions?.ring(true); note(token, chat, "🔔 Le téléphone sonne. /stop pour l'arrêter.") }
+            TelegramFormat.BotCommand.STOP -> { actions?.ring(false); note(token, chat, "🔕 Sonnerie arrêtée.") }
+        }
+    }
+
+    /** Petite réponse du téléphone, sans vibration au poignet. */
+    private fun note(token: String, chat: Long, text: String) { send(token, chat, TelegramFormat.Out(text, silent = true), attempts = 1) }
+
+    private fun label(cmd: Command) = when (cmd) {
+        Command.Accept -> "Décroché sur le téléphone"
+        Command.Reject -> "Appel refusé"
+        Command.Silence -> "Sonnerie coupée"
+        is Command.Sms -> "SMS envoyé : ${cmd.text.take(60)}"
+    }
+
+    // ───────────── API Bot ─────────────
 
     private fun readable(t: Throwable) = t.message.orEmpty().removePrefix("fatal:").let {
         if (it.startsWith("retry_after=")) "Telegram limite les envois : réessayez dans ${it.removePrefix("retry_after=")} s." else it
@@ -264,7 +400,7 @@ object TelegramRelay {
     }
 
     /** Appel à l'API Bot. Échec : message lisible ; « fatal: » = inutile de réessayer ; « retry_after=N » = limite. */
-    private fun call(token: String, method: String, body: JsonObject?): Result<kotlinx.serialization.json.JsonElement> {
+    private fun call(token: String, method: String, body: JsonObject?): Result<JsonElement> {
         val req = Request.Builder().url("$API/bot${token.trim()}/$method")
             .post((body ?: JsonObject(emptyMap())).toString().toRequestBody(JSON)).build()
         return try {
@@ -277,6 +413,7 @@ object TelegramRelay {
                     retry != null -> "retry_after=$retry"
                     resp.code == 401 || resp.code == 404 -> "fatal:jeton du bot refusé par Telegram (recréez-le avec @BotFather)"
                     resp.code == 403 -> "fatal:le bot est bloqué ou n'a jamais été démarré : ouvrez-le dans Telegram et touchez « Démarrer »"
+                    resp.code == 409 -> "fatal:ce bot est déjà utilisé ailleurs (autre téléphone ou webhook) : un bot par téléphone"
                     resp.code == 400 && "chat not found" in desc -> "fatal:conversation introuvable : refaites l'association"
                     else -> "Telegram : $desc"
                 }))
